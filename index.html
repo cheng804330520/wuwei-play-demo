@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>五维挑战 · 前额叶脑力训练 V6</title>
+  <link rel="stylesheet" href="v6.css" />
+</head>
+<body>
+  <div class="phone-shell">
+    <!-- 顶栏：右侧仅保留「设置」单一入口（PDF 第6-7页） -->
+    <div class="top-bar">
+      <div class="brand-or-rank" onclick="openStarReportModal()" title="查看五维星盘报告">
+        <span class="rank-dot" id="uiRankDot"></span>
+        <span class="rank-text" id="uiRankText">五维脑力训练</span>
+      </div>
+      <button class="settings-entry-btn" onclick="openSettingsModal()">⚙️ 设置</button>
+    </div>
+
+    <!-- 主页（严格双态重排：新用户极简态 vs 已测雷达态） -->
+    <div id="screenHome" class="screen active">
+      <!-- 状态 A：新用户态（0维点亮，首屏可见模块 <= 3 个，焦点唯有测评按钮） -->
+      <div id="homeNewbieView" class="newbie-wrap">
+        <div class="hero-eval-card">
+          <button class="hero-eval-btn" onclick="openEvalIntro(false)">开始五维能力测评 · 约 2 分半</button>
+          <div class="hero-eval-sub">5 局小游戏，测完告诉你哪项强、哪项弱。</div>
+        </div>
+
+        <div class="empty-radar-hint">
+          测完第一维，这里会出现你的五维图。
+        </div>
+
+        <div class="newbie-links-row">
+          <button class="text-link-btn" onclick="openLibraryScreen('all')">自由选关（进入游戏库） ›</button>
+          <button class="text-link-btn" id="newbieColCount" onclick="openCollectionModal('全部')">📖 图鉴画册 (0/100)</button>
+        </div>
+      </div>
+
+      <!-- 状态 B：已测态（至少点亮 1 维，五维雷达当首屏主角） -->
+      <div id="homeMeasuredView" style="display:none;flex-direction:column;gap:10px">
+        <div class="radar-hero-card" onclick="openStarReportModal()">
+          <div class="radar-head-row">
+            <span class="avg-pill" id="homeAvgPill">✨ 已测平均 -- 分</span>
+            <span style="font-size:12px;font-weight:900;color:#1C7ED6">星盘报告 ›</span>
+          </div>
+          <div class="star-svg-stage" id="homeRadarMount"></div>
+          <div class="radar-conclusion" id="homeConclusion"></div>
+        </div>
+
+        <!-- 断点续测次级条（1~4维时展示） -->
+        <div class="resume-eval-bar" id="homeResumeEvalBar" onclick="openEvalIntro(false)">
+          <span style="font-size:13.5px;font-weight:900;color:#1A365D" id="homeResumeEvalText">继续点亮星盘（剩 4 项）</span>
+          <span style="font-size:12.5px;font-weight:900;color:#1FA968">接着测 ›</span>
+        </div>
+
+        <!-- 今天先练这一款（一屏只推最弱维 1 款，不给列表） -->
+        <div class="today-rec-card">
+          <div class="rec-info">
+            <span class="rec-kicker" id="recKicker">🎯 今天先练这一款</span>
+            <span class="rec-name" id="recFwName">🔢 序列点格</span>
+            <span class="rec-sub" id="recFwDesc">舒尔特 / 交替 / 正反</span>
+          </div>
+          <button class="btn btn-primary" id="recGoBtn" style="flex-shrink:0;padding:10px 16px">去练 ›</button>
+        </div>
+
+        <!-- 今日训练与累计打卡（有真实非零数字才显示） -->
+        <div class="real-stats-line" id="homeRealStatsLine" style="display:none"></div>
+
+        <!-- 补短 / 扬长：未满 2 维只写一行说明，满 2 维展开成两张活卡 -->
+        <div class="unlock-strip" id="homeTrackLockedStrip">
+          🎯 补短训练 / 🚀 扬长挑战：测满 2 维后解锁
+        </div>
+        <div class="dual-row" id="homeTrackDualRow" style="display:none">
+          <div class="track-card" onclick="startRecommendPack('weakness')">
+            <div class="track-head">
+              <span class="track-title">🎯 补短训练</span>
+              <span class="track-pill warn" id="pillWeakness">去练3局 ›</span>
+            </div>
+            <div class="track-dim" id="dimWeakness">--</div>
+          </div>
+          <div class="track-card" onclick="startRecommendPack('strength')">
+            <div class="track-head">
+              <span class="track-title">🚀 扬长挑战</span>
+              <span class="track-pill" id="pillStrength">冲高档 ›</span>
+            </div>
+            <div class="track-dim" id="dimStrength">--</div>
+          </div>
+        </div>
+
+        <!-- 二级收起区 1：全部游戏库 + 100卡图鉴 -->
+        <div class="fold-wrap">
+          <button class="fold-toggle" onclick="toggleFold('homeFoldLibBody', 'homeFoldLibArrow')">
+            <span id="homeFoldLibTitle">🎲 全部游戏库（14 框架）</span>
+            <span id="homeFoldLibArrow">展开 ▾</span>
+          </button>
+          <div class="fold-body" id="homeFoldLibBody">
+            <button class="btn btn-secondary" style="width:100%" onclick="openCollectionModal('全部')">📖 打开我的 100 卡图鉴收集册</button>
+            <div id="homeLibMount" style="display:flex;flex-direction:column;gap:8px"></div>
+          </div>
+        </div>
+
+        <!-- 二级收起区 2：连闯挑战包 & 同题 PK -->
+        <div class="fold-wrap">
+          <button class="fold-toggle" onclick="toggleFold('homeFoldChBody', 'homeFoldChArrow')">
+            <span>⚡ 连闯挑战包 & 好友同题 PK</span>
+            <span id="homeFoldChArrow">展开 ▾</span>
+          </button>
+          <div class="fold-body" id="homeFoldChBody">
+            <div class="ch-tiers" id="homeChallengeTiers"></div>
+            <button class="btn btn-outline" style="width:100%;font-size:12.5px" onclick="openPkInputModal()">⚔️ 输入好友 PK 种子码应战</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="disclaimer" style="color:#94A3B8;margin-top:auto;padding-top:6px">
+        适龄 8+ · 娱乐训练结果，不构成医学评估
+      </div>
+    </div>
+
+    <!-- 游戏库二级页（从新用户态「自由选关」进入） -->
+    <div id="screenLibrary" class="screen">
+      <div class="play-header">
+        <button class="btn btn-ghost" style="padding:6px 12px;font-size:13px" onclick="goHome()">← 返回首页</button>
+        <div class="play-title">自由选关 · 游戏库</div>
+        <span style="width:64px"></span>
+      </div>
+      <button class="btn btn-secondary" id="libColBtn" style="flex-shrink:0" onclick="openCollectionModal('全部')">📖 我的 100 卡图鉴</button>
+      <div id="pageLibMount" style="display:flex;flex-direction:column;gap:10px"></div>
+    </div>
+
+    <!-- 框架详情选签页（点框架先进入框架页，顶部切标签，独立最佳与独立 L1~L6 进度） -->
+    <div id="screenFramework" class="screen">
+      <div class="play-header">
+        <button class="btn btn-ghost" style="padding:6px 12px;font-size:13px" onclick="openLibraryScreen('all')">← 游戏库</button>
+        <div class="play-title" id="fwHeaderTitle">序列点格</div>
+        <button class="btn btn-ghost" style="padding:6px 12px;font-size:13px" onclick="goHome()">首页</button>
+      </div>
+      <div class="fw-detail-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <div class="sub-note" id="fwDescLine" style="text-align:left"></div>
+          <button class="help-q-btn" style="width:26px;height:26px;font-size:13px;flex-shrink:0" title="查看标签换算系数与规则" onclick="showTagRuleToast()">？</button>
+        </div>
+        <div class="tag-tabs" id="fwTagTabs"></div>
+        <div class="rule-banner" id="fwTagGoal" style="max-width:none"></div>
+        <div class="prep-stat-grid" id="fwTagMeta"></div>
+        <div style="font-size:12px;font-weight:900;color:#475569">难度档位（L1 ~ L6）：</div>
+        <div class="lvl-grid" id="fwLevelGrid"></div>
+        <div id="fwExtraActionBox" style="display:none"></div>
+        <div style="display:flex;gap:8px;margin-top:2px">
+          <button class="btn btn-outline" style="flex:0.85" onclick="GuideSystem.open(currentTagKey, { replay: true })">❓ 演示引导</button>
+          <button class="btn btn-primary" style="flex:1.55;font-size:15.5px;padding:12px" id="fwStartBtn" onclick="startFromFrameworkPage()">开始训练 →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 对局页（右上角常驻 ❓ 图标随时暂停重看演示） -->
+    <div id="screenPlay" class="screen">
+      <div class="play-header">
+        <button class="btn btn-ghost" style="padding:6px 11px;font-size:13px" onclick="requestExitPlay()">← 返回</button>
+        <div class="play-title-wrap">
+          <div class="play-title" id="playTitle">序列点格 · 舒尔特</div>
+          <div class="play-mode-sub" id="playModeSub">L1</div>
+        </div>
+        <div class="play-right-btns">
+          <button class="help-q-btn" title="暂停并重看本款演示引导" onclick="openInGameGuideReplay()">？</button>
+          <button class="btn btn-ghost" style="padding:6px 10px;font-size:12.5px" id="btnRestart" onclick="requestRestartGame()">重开</button>
+        </div>
+      </div>
+      <div class="pack-banner" id="packBanner">
+        <span id="packStepText">进度：1 / 5</span>
+        <span id="packMetaText"></span>
+      </div>
+      <div class="play-board-card" id="playStage"></div>
+    </div>
+  </div>
+
+  <!-- 统一三步动态引导弹窗（一句话目标 + 5~8s循环动画 + 1道不计分真题试手） -->
+  <div id="modalGuide" class="modal-mask" style="z-index:160">
+    <div class="modal-card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:12px;font-weight:900;color:#1C7ED6;background:#E7F5FF;padding:3px 10px;border-radius:99px" id="guideTagBadge">框架 · 标签</span>
+        <button class="btn btn-outline" id="guideReplayCloseBtn" style="display:none;padding:4px 10px;font-size:12px" onclick="GuideSystem.closeReplayDirectly()">跳过，继续对局</button>
+      </div>
+      <!-- 第1步：一句话动作目标 -->
+      <div style="font-size:20px;font-weight:900;color:#243447;line-height:1.35;margin:2px 0" id="guideGoalSentence">从 1 开始，按顺序点数字</div>
+
+      <!-- 第2步：真实组件循环手指动态演示 -->
+      <div id="guideDemoSection" style="display:flex;flex-direction:column;gap:10px">
+        <div class="guide-demo-stage" id="guideDemoStage"></div>
+        <div class="sub-note">演示期间不计入对局或测评时长</div>
+        <button class="btn btn-primary" style="padding:12px;font-size:15px" id="guideToPracticeBtn" onclick="GuideSystem.enterPracticeStep()">下一步：试做 1 道示例题 →</button>
+      </div>
+
+      <!-- 第3步：1道不计分最低档示例真题 -->
+      <div id="guidePracticeSection" style="display:none;flex-direction:column;gap:10px">
+        <div id="guidePracticeHint" style="font-size:13px;font-weight:900;color:#243447">试手题（不计分）：答对即可开始挑战</div>
+        <div class="guide-practice-box" id="guidePracticeMount"></div>
+        <button class="btn btn-primary" style="padding:12px;font-size:15.5px" id="guideStartChallengeBtn" onclick="GuideSystem.completeAndClose()" disabled>请先答对上方示例题</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 测评确认弹窗（预告明确标注「框架名 · 标签名」及简短演示说明） -->
+  <div id="modalEvalIntro" class="modal-mask">
+    <div class="modal-card">
+      <h2 style="margin:0;font-size:19px;color:#1A365D" id="evalIntroTitle">五维能力测评</h2>
+      <div style="background:#F8FAFC;border-radius:14px;padding:12px 14px;text-align:left;font-size:13px;line-height:1.7;color:#0F172A;font-weight:800">
+        1. 共 5 局小游戏，总时长约 2 分半<br/>
+        2. 首次玩到的标签，开局前有 3 秒简短演示（不计测评时长）<br/>
+        3. 中途退出不丢已完成成绩，下次可接着测
+      </div>
+      <div id="evalIntroList" style="background:#EFF6FF;border-radius:12px;padding:9px 12px;font-size:12px;color:#1E3A8A;text-align:left;line-height:1.55"></div>
+      <button class="btn btn-primary" style="padding:13px;font-size:16px" onclick="startOrResumeEval()">开始点亮星盘 →</button>
+      <button class="btn" style="background:transparent;color:#475569;font-size:12.5px" onclick="closeModal('modalEvalIntro')">稍后再测</button>
+    </div>
+  </div>
+
+  <!-- 测评 / PK 局间不计时小结面板 -->
+  <div id="overlayEvalStep" class="modal-mask" style="z-index:150">
+    <div class="modal-card">
+      <div style="font-size:12px;font-weight:900;color:#1C7ED6;background:#E7F5FF;padding:3px 11px;border-radius:99px;align-self:center" id="evalStepProgress">五维测评 · 1/5</div>
+      <div style="background:#fff;border-radius:13px;padding:11px 14px;border:1.5px solid var(--card-border);display:flex;justify-content:space-between;align-items:center;text-align:left">
+        <div>
+          <div style="font-size:12px;color:#475569;font-weight:800" id="evalStepGameInfo"></div>
+          <div style="font-size:20px;font-weight:900;color:#1A365D;margin-top:2px" id="evalStepDimScore"></div>
+        </div>
+        <div class="grade-badge" id="evalStepGradeBadge" style="width:46px;height:46px;font-size:22px">A</div>
+      </div>
+      <div id="evalStepRadarMount" class="svg-radar-card"></div>
+      <div style="background:#EFF6FF;border:1.5px solid #BFDBFE;border-radius:11px;padding:9px 12px;text-align:left;font-size:12.5px;color:#243447;line-height:1.45" id="evalStepNext"></div>
+      <button class="btn btn-primary" style="padding:13px;font-size:15.5px" id="evalStepNextBtn" onclick="proceedNextStep()">进入下一局 →</button>
+      <button class="btn" style="background:transparent;color:#475569;font-size:12px" onclick="pauseStepToHome()">保存已完成进度返回首页</button>
+    </div>
+  </div>
+
+  <!-- 五维测评完成报告弹窗 -->
+  <div id="modalEvalResult" class="modal-mask">
+    <div class="modal-card">
+      <div style="font-size:12px;font-weight:900;color:#1C7ED6">✨ 五维脑力星盘已全部点亮</div>
+      <div style="background:linear-gradient(135deg,#173760 0%,#255A98 100%);color:#fff;border-radius:14px;padding:10px 12px">
+        <div style="font-size:19px;font-weight:900" id="evalResPersonaTitle">📸 人肉照相机</div>
+        <div style="font-size:11.5px;opacity:0.92;font-weight:700" id="evalResPersonaDesc"></div>
+      </div>
+      <h3 style="margin:2px 0;font-size:17px;color:#1A365D" id="evalResHeadline">五维综合 -- 分</h3>
+      <div id="evalResRadarMount" class="svg-radar-card"></div>
+      <div id="evalResPlanDetails" style="background:#fff;border-radius:11px;padding:9px 11px;border:1px solid var(--card-border);display:flex;flex-direction:column;gap:5px;text-align:left"></div>
+      <div class="sub-note" style="font-size:11px">同框架不同标签难度不同，分数已按标签难度换算。</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <button class="btn btn-primary" onclick="closeModal('modalEvalResult');startRecommendPack('weakness')">🎯 去补短</button>
+        <button class="btn btn-secondary" onclick="closeModal('modalEvalResult');openShareCardModal('eval')">🖼️ 生成报告卡</button>
+      </div>
+      <button class="btn" style="background:transparent;color:#475569;font-size:12.5px" onclick="closeModal('modalEvalResult');goHome()">返回首页</button>
+    </div>
+  </div>
+
+  <!-- 单局 / 训练包 / 挑战包统一结算弹窗 -->
+  <div id="modalResult" class="modal-mask">
+    <div class="modal-card">
+      <div style="display:flex;align-items:center;justify-content:center;gap:12px">
+        <div class="grade-badge" id="resGrade" onclick="toggleGradeRule()">A</div>
+        <div style="text-align:left">
+          <div style="font-size:12.5px;font-weight:800;color:#475569" id="resTitle"></div>
+          <div style="font-size:24px;font-weight:900;color:#1A365D" id="resMetric"></div>
+          <span style="font-size:11px;color:#1C7ED6;font-weight:800;cursor:pointer;text-decoration:underline" onclick="toggleGradeRule()">查看计分与评级口径 ▾</span>
+        </div>
+      </div>
+      <div id="resRuleBox" style="display:none;background:#F8FAFC;border-radius:10px;padding:8px 10px;font-size:11.5px;color:#475569;font-weight:700;text-align:left;line-height:1.45"></div>
+      <div class="stat-pills-row" id="resStatChips"></div>
+      <div id="resPackList" style="display:none;flex-direction:column;gap:4px;background:#F8FAFC;border-radius:10px;padding:8px 10px"></div>
+      <div style="background:#ECFDF5;border-radius:10px;padding:7px 10px;font-size:13px;font-weight:900;color:#059669" id="resDiffBar"></div>
+      <div style="font-size:13px;font-weight:900;color:#2563EB" id="resDimLine"></div>
+
+      <button class="btn btn-primary" style="padding:12px;font-size:15px" id="resMainCta">继续 →</button>
+      <button class="btn btn-secondary" id="resBtnGenPk" style="display:none;padding:10px;font-size:13.5px" onclick="onResultGenPk()">⚔️ 生成种子邀好友同题 PK</button>
+
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
+        <button class="btn btn-outline" style="font-size:12px;padding:7px 4px" id="resBtnReplay" onclick="onResultReplay()">再来一局</button>
+        <button class="btn btn-outline" style="font-size:12px;padding:7px 4px" id="resBtnNextLvl" onclick="onResultNextLevel()">挑战下一档</button>
+        <button class="btn btn-outline" style="font-size:12px;padding:7px 4px" onclick="onResultHome()">返回首页</button>
+      </div>
+      <button style="background:none;border:none;color:#2563EB;font-size:12px;font-weight:800;text-decoration:underline;cursor:pointer" onclick="openShareCardModal('single')">🖼️ 生成成绩海报分享卡（纯自愿零奖励）</button>
+
+      <div style="background:#F8FAFC;border-radius:10px;padding:7px 10px;text-align:left">
+        <button style="width:100%;background:none;border:none;padding:0;font-size:11.5px;font-weight:800;color:#475569;text-align:left;cursor:pointer" id="reviewTitleText" onclick="toggleReviewList()">✓ 本局零失误</button>
+        <ol id="reviewList" style="display:none;margin:6px 0 0;padding-left:18px;font-size:11.5px;color:#0F172A;line-height:1.5"></ol>
+      </div>
+    </div>
+  </div>
+
+  <!-- 星盘数据报告页（精简双列布局 + 折叠计分说明） -->
+  <div id="modalStarReport" class="modal-mask">
+    <div class="modal-card">
+      <h2 style="margin:0;font-size:18px;color:#0F172A">五维脑力星盘报告</h2>
+      <div style="font-size:13.5px;font-weight:900;color:#2563EB" id="reportHeadline"></div>
+      <div style="font-size:12px;font-weight:800;color:#475569" id="reportPersonaLine"></div>
+      <div id="reportRadarMount" class="svg-radar-card"></div>
+      <div id="reportDimRows" class="report-dim-grid"></div>
+      <details style="text-align:left;background:#F8FAFC;border-radius:10px;padding:6px 10px;font-size:11px;color:#64748B">
+        <summary style="cursor:pointer;font-weight:800">口径说明 · 自由选关成绩同样点亮星盘</summary>
+        <div style="margin-top:4px;line-height:1.5">维度分取该维度下已测标签近期成绩均值；同框架不同标签按各自难度系数换算。娱乐训练结果，不构成医学评估。</div>
+      </details>
+      <div style="display:flex;gap:8px;justify-content:center">
+        <button class="btn btn-outline" style="font-size:12.5px" onclick="openShareCardModal('eval')">🖼️ 生成雷达海报</button>
+        <button class="btn btn-secondary" style="font-size:12.5px" onclick="closeModal('modalStarReport');openEvalIntro(true)">重新测评</button>
+        <button class="btn btn-primary" style="font-size:12.5px" onclick="closeModal('modalStarReport')">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 100 卡图鉴收集画册弹窗 -->
+  <div id="modalCollection" class="modal-mask">
+    <div class="modal-card" style="max-width:392px">
+      <h3 style="margin:0;font-size:17px;color:#1A365D" id="colCountTitle">📖 我的 100 卡图鉴</h3>
+      <div class="sub-note">在「图鉴问答」中答对卡片即可永久点亮高清原画与冷知识</div>
+      <div class="lib-filter-bar" id="colFilterBar" style="justify-content:center"></div>
+      <div id="colCardZoom" style="display:none;background:#FFF;border:2px solid #2E7CD6;border-radius:13px;padding:10px"></div>
+      <div class="collection-grid" id="colGrid"></div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-outline" style="flex:1" onclick="closeModal('modalCollection')">关闭</button>
+        <button class="btn btn-primary" style="flex:1.4" onclick="closeModal('modalCollection');openFrameworkScreen('tujian_quiz')">🖼️ 去玩图鉴问答 ›</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 设置弹窗（玩家极简声效面板 + 连击版本号5次开启开发者调试暗门） -->
+  <div id="modalSettings" class="modal-mask">
+    <div class="modal-card" style="text-align:left">
+      <h2 style="margin:0;font-size:18px;text-align:center;color:#0F172A">⚙️ 设置</h2>
+      <div style="display:flex;justify-content:space-between;align-items:center;background:#F8FAFC;padding:10px 14px;border-radius:12px">
+        <span style="font-size:13.5px;font-weight:800;color:#0F172A">背景音乐 (BGM)</span>
+        <button class="btn btn-outline" style="padding:5px 14px;font-size:12.5px" id="btnSetBgm" onclick="SoundEngine.toggleBgm();syncSettingsUi()">🎵 开启中</button>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;background:#F8FAFC;padding:10px 14px;border-radius:12px">
+        <span style="font-size:13.5px;font-weight:800;color:#0F172A">交互音效 (SFX)</span>
+        <button class="btn btn-outline" style="padding:5px 14px;font-size:12.5px" id="btnSetSfx" onclick="SoundEngine.toggleSfx();syncSettingsUi()">🔊 开启中</button>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;background:#F8FAFC;padding:10px 14px;border-radius:12px">
+        <span style="font-size:13.5px;font-weight:800;color:#0F172A">轻震动反馈</span>
+        <button class="btn btn-outline" style="padding:5px 14px;font-size:12.5px" id="btnSetVib" onclick="SoundEngine.toggleVib();syncSettingsUi()">📳 开启中</button>
+      </div>
+
+      <!-- 开发者调试暗门：默认隐藏，连续点击下方版本号 5 次解锁 -->
+      <div id="devMenuBox" style="display:none;flex-direction:column;gap:8px;padding:10px 12px;background:#F8FAFC;border-radius:12px;border:1px dashed #CBD5E1">
+        <div style="font-size:11px;font-weight:900;color:#2563EB">🛠️ 开发者调试选项</div>
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span style="font-size:12.5px;font-weight:800;color:#0F172A">免爬坡全开 L1~L6</span>
+          <button class="btn btn-outline" style="padding:4px 12px;font-size:12px" id="btnSetDevL6" onclick="toggleDevUnlockAll()">🔒 按通关解锁</button>
+        </div>
+        <div style="font-size:11px;color:#64748B">
+          <b>埋点状态：</b><span id="trackerSummary">--</span>
+        </div>
+        <button class="btn btn-outline" style="color:#E11D48;font-size:12px;padding:7px" onclick="confirmResetNewbieState()">🗑️ 清空本地数据（回到新用户首屏验收）</button>
+      </div>
+
+      <div class="disclaimer" id="versionTapTrigger" style="cursor:pointer;user-select:none;padding:4px 0" onclick="handleVersionSecretTap()">
+        版本 V6.1 · 适龄 8+ · 娱乐训练结果，不构成医学评估 · 分享零奖励
+      </div>
+      <button class="btn btn-primary" style="text-align:center" onclick="closeModal('modalSettings')">完成</button>
+    </div>
+  </div>
+
+  <!-- 退出 / 重开二次确认弹窗（弹出瞬间对局已硬暂停） -->
+  <div id="modalConfirm" class="modal-mask" style="z-index:180">
+    <div class="modal-card" style="max-width:324px">
+      <h3 style="margin:0;font-size:17px;color:#1A365D" id="confirmTitle">确认退出？</h3>
+      <div class="sub-note" id="confirmDesc" style="color:#243447;font-weight:800"></div>
+      <div style="display:flex;gap:10px;margin-top:4px">
+        <button class="btn btn-primary" style="flex:1.2" onclick="cancelConfirmModal()">继续对局</button>
+        <button class="btn btn-outline" style="flex:0.8;color:#DC2626" id="confirmOkBtn" onclick="confirmDangerAction()">确认</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 切后台自动暂停保护弹窗（P0-4） -->
+  <div id="modalBgPause" class="modal-mask" style="z-index:190">
+    <div class="modal-card" style="max-width:316px">
+      <h3 style="margin:0;font-size:18px;color:#1A365D">⏸ 对局已自动暂停</h3>
+      <div class="sub-note" style="color:#243447;font-weight:800">切后台期间计时、题号与掉落物已完全冻结，不会扣分或跳题。</div>
+      <button class="btn btn-primary" style="padding:12px;font-size:15px" onclick="resumeFromBgPause()">继续对局 →</button>
+    </div>
+  </div>
+
+  <!-- 分享报告卡预览 -->
+  <div id="modalShareCard" class="modal-mask">
+    <div class="modal-card">
+      <h3 style="margin:0;font-size:16px">五维脑力报告卡</h3>
+      <canvas id="shareCardCanvas" style="display:none"></canvas>
+      <img id="shareCardImg" alt="报告分享卡" style="width:268px;margin:0 auto;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,0.22)" />
+      <div class="disclaimer">长按图片可保存转发 · 纯自愿分享零奖励</div>
+      <button class="btn btn-primary" onclick="closeModal('modalShareCard')">关闭</button>
+    </div>
+  </div>
+
+  <!-- PK 分享 / 输码 / 落地 / 对比弹窗 -->
+  <div id="modalPkShare" class="modal-mask">
+    <div class="modal-card">
+      <h3 style="margin:0;font-size:17px" id="pkShareTitle">同题挑战种子已生成</h3>
+      <div style="background:#fff;border:1.5px dashed #2E7CD6;border-radius:10px;padding:9px;font-size:12px;word-break:break-all;font-weight:900;color:#1A365D" id="pkCodeBox"></div>
+      <button class="btn btn-primary" onclick="copyPkInvite()">📋 复制挑战口令与直达链接</button>
+      <button class="btn btn-outline" onclick="closeModal('modalPkShare')">关闭</button>
+    </div>
+  </div>
+
+  <div id="modalPkInput" class="modal-mask">
+    <div class="modal-card" style="max-width:340px">
+      <h3 style="margin:0;font-size:17px">⚔️ 输入好友 PK 种子码</h3>
+      <textarea id="pkInputText" rows="3" placeholder="粘贴 PK- 开头的挑战口令或链接" style="width:100%;border-radius:10px;border:1.5px solid #D5C295;padding:8px;font-size:12.5px"></textarea>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-outline" style="flex:0.8" onclick="closeModal('modalPkInput')">取消</button>
+        <button class="btn btn-primary" style="flex:1.2" onclick="submitPkInput()">解析并应战</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modalPkLanding" class="modal-mask">
+    <div class="modal-card">
+      <h3 style="margin:0;font-size:18px" id="pkLandTitle">好友发起同题 PK</h3>
+      <div id="pkLandList" style="background:#fff;border-radius:11px;padding:10px;border:1px solid var(--card-border);display:flex;flex-direction:column;gap:5px;font-size:12.5px;font-weight:800;color:#243447"></div>
+      <button class="btn btn-primary" style="padding:12px;font-size:15.5px" id="pkLandStartBtn">⚔️ 开始应战</button>
+      <button class="btn btn-outline" onclick="closeModal('modalPkLanding')">暂不应战</button>
+    </div>
+  </div>
+
+  <div id="modalPkCompare" class="modal-mask">
+    <div class="modal-card">
+      <h2 style="margin:0;font-size:20px" id="pkCmpHeadline">对决结果</h2>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#fff;padding:10px;border-radius:11px;border:1px solid var(--card-border)">
+        <div><div style="font-size:11px;color:#475569">你的均分</div><b style="font-size:20px;color:#1FA968" id="pkMyTotal"></b></div>
+        <div><div style="font-size:11px;color:#475569">好友均分</div><b style="font-size:20px;color:#1C7ED6" id="pkHostTotal"></b></div>
+      </div>
+      <div id="pkStageCompareList" style="background:#fff;border-radius:10px;padding:9px;border:1px solid var(--card-border);display:flex;flex-direction:column;gap:5px;font-size:12px"></div>
+      <button class="btn btn-primary" onclick="closeModal('modalPkCompare');goHome()">返回首页</button>
+    </div>
+  </div>
+
+  <div class="toast" id="uiToast"></div>
+
+  <script src="js/core.js"></script>
+  <script src="js/guide.js"></script>
+  <script src="js/games-part1.js"></script>
+  <script src="js/games-part2.js"></script>
+  <script src="js/ui.js"></script>
+</body>
+</html>
