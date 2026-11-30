@@ -1,15 +1,16 @@
 // =====================================================================
-// V6 核心公共层：埋点、WebAudio、P0-4全局暂停时钟、14框架×26标签注册表、P0-1/P0-2统一计分点亮、P1-1限时反馈组件
+// V7.0 A套粘土拟态核心层：设计令牌色板、录音棚WebAudio、P0暂停时钟、15框架注册表、30条短评库、HudBridge、低端机帧率降级
 // =====================================================================
 
-const PALETTE = ['#E5484D', '#1C7ED6', '#1A9E4B', '#7950F2', '#F08C00'];
+const PALETTE = ['#7C3AED', '#DB2777', '#F59E0B', '#10B981', '#4A90D9'];
 
+// 第 1 & 7 节铁律：五维固定顺序与五维色（自顶部顺时针：注意力 -> 记忆力 -> 反应力 -> 抑制力 -> 灵活性，全产品不得换序！）
 const DIMS = [
-  { key: 'speed', label: '处理速度', short: '速度', icon: '⚡', color: '#F76707', tint: '#FFF4E6', border: '#FFC078' },
-  { key: 'attention', label: '注意力', short: '注意', icon: '🎯', color: '#1C7ED6', tint: '#E7F5FF', border: '#74C0FC' },
-  { key: 'inhibition', label: '抑制', short: '抑制', icon: '🛡️', color: '#0CA678', tint: '#E6FCF5', border: '#63E6BE' },
-  { key: 'memory', label: '工作记忆', short: '记忆', icon: '🧠', color: '#7950F2', tint: '#F3F0FF', border: '#B197FC' },
-  { key: 'flexibility', label: '灵活性', short: '灵活', icon: '🔀', color: '#E64980', tint: '#FFF0F6', border: '#FAA2C1' }
+  { key: 'attention',   label: '注意力', short: '注意力', icon: '🎯', color: '#7C3AED', tint: 'rgba(124, 58, 237, 0.15)', border: '#7C3AED' },
+  { key: 'memory',      label: '记忆力', short: '记忆力', icon: '🧠', color: '#DB2777', tint: 'rgba(219, 39, 119, 0.15)', border: '#DB2777' },
+  { key: 'speed',       label: '反应力', short: '反应力', icon: '⚡', color: '#F59E0B', tint: 'rgba(245, 158, 11, 0.15)', border: '#F59E0B' },
+  { key: 'inhibition',  label: '抑制力', short: '抑制力', icon: '🛡️', color: '#10B981', tint: 'rgba(16, 185, 129, 0.15)', border: '#10B981' },
+  { key: 'flexibility', label: '灵活性', short: '灵活性', icon: '🔀', color: '#4A90D9', tint: 'rgba(74, 144, 217, 0.15)', border: '#4A90D9' }
 ];
 const DIM_MAP = Object.fromEntries(DIMS.map(d => [d.key, d]));
 
@@ -716,6 +717,7 @@ const SCORE_CONFIG = {
   },
   // 各标签难度系数（计入标签自身换算分，封顶100；汇总到维度时只取均值不再二次相乘）
   tagCoefficients: {
+    'bubble_pop:main': 1.00,
     'disc_tap:classic': 1.00,
     'disc_tap:hold_back': 1.05,
     'binary_judge:math': 1.00,
@@ -786,21 +788,57 @@ function ratio01(v) { return Math.max(0, Math.min(1, v)); }
 const DEFAULT_L6 = ['L1 入门', 'L2 标准', 'L3 进阶', 'L4 挑战', 'L5 高阶', 'L6 大师'];
 
 const FRAMEWORKS = [
-  // 主场：处理速度
+  // 主场：反应力（含规范范例首推《气泡快戳》）
+  {
+    id: 'bubble_pop', name: '气泡快戳', icon: '🫧', homeDim: 'speed',
+    desc: '只戳带白边的粉气泡 · 戳错不扣分连击重数',
+    tags: [
+      {
+        tagId: 'main', name: '快戳', shortTitle: '气泡快戳', singleFramework: true, dim: 'speed', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        goalText: '只戳粉色气泡，别碰蓝色！',
+        ruleMainHtml: '只戳 <span class="kw-pink">粉色<i class="kw-shape-dot pink"></i></span> 气泡，别碰 <span class="kw-blue">蓝色<i class="kw-shape-dot blue"></i></span>！',
+        ruleSubText: '戳错不扣分，连击重新数',
+        gestureText: '👆 轻戳白色描边的粉气泡',
+        demoDesc: '三档粘土气泡满44热区，粉气泡带白描边与高光',
+        levels: ['L1 轻快20秒', 'L2 标准24秒', 'L3 进阶25秒', 'L4 彩泡26秒', 'L5 疾速28秒', 'L6 满屏30秒']
+      }
+    ]
+  },
+  {
+    id: 'quick_sort', name: '快手分拣', icon: '📦', homeDim: 'speed',
+    desc: '传送带物资滑落 · 左右拨入对应货箱',
+    tags: [
+      {
+        tagId: 'main', name: '分拣', shortTitle: '快手分拣', singleFramework: true, dim: 'speed', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        goalText: '物资滑落，左拨进左箱、右拨进右箱！',
+        ruleMainHtml: '物资滑落，左拨左箱、右拨右箱！',
+        ruleSubText: '滑动或点货箱均可快速归类',
+        gestureText: '👆 左右滑动或轻点下方货箱',
+        demoDesc: '看清左右货箱标识，滑动或点击高速归类',
+        levels: ['L1 果蔬分流', 'L2 陆空萌兽', 'L3 冰热美食', 'L4 换箱挑战', 'L5 极速换箱', 'L6 双换王牌']
+      }
+    ]
+  },
   {
     id: 'disc_tap', name: '圆盘点按', icon: '📸', homeDim: 'speed',
     desc: '抓拍极光流星 · 抢空投礼盒躲红炸弹',
     tags: [
       {
-        tagId: 'classic', name: '抓拍流星', dim: 'speed', metricUnit: 'ms', smallerBetter: true, evalLevel: 2,
-        goalText: '极光流星变绿闪现，瞬间按快门抓拍',
-        demoDesc: '流星出现前提前按算废片，取多轮抓拍中位数',
+        tagId: 'classic', name: '抓拍流星', shortTitle: '流星抓拍', dim: 'speed', metricUnit: 'ms', smallerBetter: true, evalLevel: 2,
+        goalText: '圆盘变绿闪现，马上点它！',
+        ruleMainHtml: '圆盘变绿闪现，马上点它！',
+        ruleSubText: '抓拍越快分越高，别提前按',
+        gestureText: '👆 等圆盘变绿瞬间点击',
+        demoDesc: '变绿前提前按算抢跑重拍，取多轮中位数',
         levels: ['L1 观星5拍', 'L2 观星6拍', 'L3 星云6拍', 'L4 双星7拍', 'L5 抗扰8拍', 'L6 极光10拍']
       },
       {
-        tagId: 'hold_back', name: '躲炸弹', dim: 'inhibition', metricUnit: 'pass', smallerBetter: false, evalLevel: 2,
-        goalText: '掉绿空投秒抢，出红炸弹千万别碰',
-        demoDesc: '八成空投礼盒、两成引信炸弹，误碰炸弹一次扣 8 分',
+        tagId: 'hold_back', name: '躲炸弹', shortTitle: '躲炸弹', dim: 'inhibition', metricUnit: 'pass', smallerBetter: false, evalLevel: 2,
+        goalText: '出绿空投秒抢，出红炸弹别碰！',
+        ruleMainHtml: '出绿空投秒抢，出红炸弹别碰！',
+        ruleSubText: '忍住红炸弹加分，绿盒快点',
+        gestureText: '👆 绿礼盒点，红炸弹收手',
+        demoDesc: '八成绿礼盒、两成红炸弹，稳住不误碰',
         levels: ['L1 18波慢投', 'L2 20波标准', 'L3 24波急刹', 'L4 26波诱饵', 'L5 28波快切', 'L6 32波大师']
       }
     ]
@@ -810,40 +848,40 @@ const FRAMEWORKS = [
     desc: '收银验算 / 挑大宝石 / 调色验色 / 门牌分流',
     tags: [
       {
-        tagId: 'math', name: '口算', dim: 'speed', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
-        goalText: '账单算式对就点勾，算错就点叉',
-        demoDesc: '化身收银神算手，每单限时 3 秒，左右键固定不乱跳',
+        tagId: 'math', name: '口算', shortTitle: '闪电口算', dim: 'speed', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        goalText: '算式对就点勾，算错就点叉！',
+        ruleMainHtml: '算式对就点勾，算错就点叉！',
+        ruleSubText: '左右键位固定，看准秒判',
+        gestureText: '👆 左点错、右点对',
+        demoDesc: '每单限时 3 秒，左右键固定不乱跳',
         levels: ['L1 加减15单', 'L2 乘除18单', 'L3 混合20单', 'L4 两步22单', 'L5 括号24单', 'L6 极速26单']
       },
       {
-        tagId: 'compare', name: '比大小', dim: 'speed', metricUnit: 'ms', smallerBetter: true, evalLevel: 2,
-        goalText: '直接点能量数值更大的那颗宝石卡',
-        demoDesc: '左右两张宝石能量卡，直接点更大的那张',
+        tagId: 'compare', name: '比大小', shortTitle: '比大小', dim: 'speed', metricUnit: 'ms', smallerBetter: true, evalLevel: 2,
+        goalText: '直接点数值更大的那张卡！',
+        ruleMainHtml: '直接点数值更大的那张卡！',
+        ruleSubText: '点错不扣已得分，连对加分',
+        gestureText: '👆 直接点击更大的数字卡',
+        demoDesc: '左右两张数字卡，直接点更大的那张',
         levels: ['L1 整数16颗', 'L2 近距18颗', 'L3 小数20颗', 'L4 算式20颗', 'L5 混合22颗', 'L6 字号陷阱']
       },
       {
-        tagId: 'stroop', name: '颜色', dim: 'inhibition', metricUnit: 'ms', smallerBetter: true, evalLevel: 2,
-        goalText: '看墨水真实颜色选色卡，别看字的意思',
-        demoDesc: '调色师验色：“红”字染成蓝色时点蓝色色块',
+        tagId: 'stroop', name: '颜色', shortTitle: '调色验色', dim: 'inhibition', metricUnit: 'ms', smallerBetter: true, evalLevel: 2,
+        goalText: '看墨水真实颜色，别看字义！',
+        ruleMainHtml: '看墨水真实颜色，别看字义！',
+        ruleSubText: '选错不扣已得分，稳中求快',
+        gestureText: '👆 按字本身的颜色点色块',
+        demoDesc: '“红”字染成蓝色时点蓝色色块',
         levels: ['L1 入门15题', 'L2 标准18题', 'L3 快判20题', 'L4 底色干扰', 'L5 7色极速', 'L6 大师28题']
       },
       {
-        tagId: 'odd_even', name: '奇偶', dim: 'flexibility', metricUnit: 'ms', smallerBetter: true, evalLevel: 2,
-        goalText: '看上方检票口提问，判断门牌号是或否',
-        demoDesc: '顶部提问中途翻转，底部永久固定为 左「否」右「是」',
+        tagId: 'odd_even', name: '奇偶', shortTitle: '门牌奇偶', dim: 'flexibility', metricUnit: 'ms', smallerBetter: true, evalLevel: 2,
+        goalText: '看上方提问，底部选否或是！',
+        ruleMainHtml: '看上方提问，底部选否或是！',
+        ruleSubText: '左右否/是固定，留意换题',
+        gestureText: '👆 左固定否、右固定是',
+        demoDesc: '顶部提问中途翻转，底部永久固定为左否右是',
         levels: ['L1 慢切16号', 'L2 标准20号', 'L3 快切22号', 'L4 三位数24', 'L5 高频切换', 'L6 极速28号']
-      }
-    ]
-  },
-  {
-    id: 'quick_sort', name: '快手分拣', icon: '📦', homeDim: 'speed',
-    desc: '传送带物资滑落 · 左右拨入对应货箱',
-    tags: [
-      {
-        tagId: 'main', name: '分拣', singleFramework: true, dim: 'speed', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
-        goalText: '物资从传送带滑落，左拨进左箱，右拨进右箱',
-        demoDesc: '王牌分拣员：看清左右货箱标识，滑动或点击高速归类',
-        levels: ['L1 果蔬分流', 'L2 陆空萌兽', 'L3 冰热美食', 'L4 换箱挑战', 'L5 极速换箱', 'L6 双换王牌']
       }
     ]
   },
@@ -853,11 +891,11 @@ const FRAMEWORKS = [
     id: 'find_diff', name: '找不同', icon: '🕵️', homeDim: 'attention',
     desc: '侦探放大镜：一眼揪出队列里的伪装卧底',
     tags: [
-      { tagId: 'geo', name: '几何', dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2, goalText: '化身侦探，揪出阵列里唯一不同的伪装徽章', demoDesc: '几何纹章差异最直观（系数 1.00）', levels: DEFAULT_L6 },
-      { tagId: 'man', name: '小人', dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2, goalText: '化身侦探，揪出队列里动作不一样的卧底小人', demoDesc: '体操手脚差一处（系数 1.05）', levels: DEFAULT_L6 },
-      { tagId: 'emoji', name: '表情', dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2, goalText: '揪出表情特工队里唯一露出破绽的卧底', demoDesc: '眉眼嘴角微差分辨（系数 1.08）', levels: DEFAULT_L6 },
-      { tagId: 'text', name: '汉字', dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2, goalText: '揪出印章矩阵里唯一差一笔的伪造印章', demoDesc: '形近字差一笔（系数 1.12）', levels: DEFAULT_L6 },
-      { tagId: 'color', name: '色差', dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2, goalText: '揪出同色块阵列里唯一光泽不同的变色龙块', demoDesc: '同色系微弱色阶差（系数 1.18）', levels: DEFAULT_L6 }
+      { tagId: 'emoji', name: '表情', shortTitle: '找不同', dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2, goalText: '揪出队列里唯一不同的表情！', ruleMainHtml: '揪出队列里唯一不同的表情！', ruleSubText: '找对立即换屏，越稳分越高', gestureText: '👆 点击唯一不同的表情', demoDesc: '眉眼嘴角微差分辨（系数 1.08）', levels: DEFAULT_L6 },
+      { tagId: 'geo', name: '几何', shortTitle: '找不同', dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2, goalText: '揪出阵列里唯一不同的图形！', ruleMainHtml: '揪出阵列里唯一不同的图形！', ruleSubText: '找对立即换屏，越稳分越高', gestureText: '👆 点击唯一不同的图形', demoDesc: '几何纹章差异最直观（系数 1.00）', levels: DEFAULT_L6 },
+      { tagId: 'man', name: '小人', shortTitle: '找不同', dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2, goalText: '揪出动作唯一不同的小人！', ruleMainHtml: '揪出动作唯一不同的小人！', ruleSubText: '找对立即换屏，越稳分越高', gestureText: '👆 点击动作不同的小人', demoDesc: '体操手脚差一处（系数 1.05）', levels: DEFAULT_L6 },
+      { tagId: 'text', name: '汉字', shortTitle: '找不同', dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2, goalText: '揪出矩阵里唯一差一笔的字！', ruleMainHtml: '揪出矩阵里唯一差一笔的字！', ruleSubText: '找对立即换屏，越稳分越高', gestureText: '👆 点击唯一不同的汉字', demoDesc: '形近字差一笔（系数 1.12）', levels: DEFAULT_L6 },
+      { tagId: 'color', name: '色差', shortTitle: '找不同', dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2, goalText: '揪出唯一深浅不同的色块！', ruleMainHtml: '揪出唯一深浅不同的色块！', ruleSubText: '找对立即换屏，越稳分越高', gestureText: '👆 点击深浅不同的色块', demoDesc: '同色系微弱色阶差（系数 1.18）', levels: DEFAULT_L6 }
     ]
   },
   {
@@ -865,9 +903,12 @@ const FRAMEWORKS = [
     desc: '街头魔术杯高速换位 · 可慢放重看一次',
     tags: [
       {
-        tagId: 'main', name: '追踪', singleFramework: true, dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
-        goalText: '盯紧藏着幸运红骰的魔术杯，换完位掀开它',
-        demoDesc: '街头魔术师花式洗杯，每局送 1 次「重看洗牌」眼力回放',
+        tagId: 'main', name: '追踪', shortTitle: '定位骰子', singleFramework: true, dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        goalText: '盯紧藏红骰的杯子，停稳点它！',
+        ruleMainHtml: '盯紧藏红骰的杯子，停稳点它！',
+        ruleSubText: '每局可免费慢放重看一次',
+        gestureText: '👆 眼神盯紧藏红骰的杯子',
+        demoDesc: '每局送 1 次慢放重看机会',
         levels: ['L1 3杯热身', 'L2 3杯快手', 'L3 4杯进阶', 'L4 4杯幻影', 'L5 5杯追踪', 'L6 5杯魔术王']
       }
     ]
@@ -877,55 +918,85 @@ const FRAMEWORKS = [
     desc: '45秒寻宝货架扫空全部指定目标宝贝',
     tags: [
       {
-        tagId: 'main', name: '寻宝', singleFramework: true, dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
-        goalText: '把货架上的指定目标宝贝全部扫进篮子，别拿错',
-        demoDesc: '每屏目标不止一个，扫空当前货架自动切换下一屏',
+        tagId: 'main', name: '寻宝', shortTitle: '火眼划消', singleFramework: true, dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        goalText: '把本屏指定目标宝贝全点光！',
+        ruleMainHtml: '把本屏指定目标宝贝全点光！',
+        ruleSubText: '点全本屏目标自动换下一屏',
+        gestureText: '👆 找出并点掉所有目标图案',
+        demoDesc: '每屏目标不止一个，扫空自动换下一屏',
         levels: ['L1 4×4萌宠', 'L2 5×4路标', 'L3 5×5字牌', 'L4 5×5徽章', 'L5 5×5双宝', 'L6 轮换双宝']
       }
     ]
   },
 
-  // 主场：抑制
-  {
-    id: 'pin_needle', name: '见缝插针', icon: '🌍', homeDim: 'inhibition',
-    desc: '旋转小行星看准空隙发射信号旗',
-    tags: [
-      {
-        tagId: 'main', name: '插旗', singleFramework: true, dim: 'inhibition', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
-        goalText: '看准旋转星球的空隙发射信号旗，别撞上已有旗帜',
-        demoDesc: '对准底部发射轨道稳稳出手，撞旗即刻结算',
-        levels: ['L1 8旗匀速', 'L2 11旗标准', 'L3 13旗变速', 'L4 15旗反转', 'L5 17旗混变', 'L6 20旗星主']
-      }
-    ]
-  },
+  // 主场：抑制力
   {
     id: 'reverse_cmd', name: '反向口令', icon: '🥊', homeDim: 'inhibition',
     desc: '拳台假动作反闪：对手晃左你往右闪',
     tags: [
       {
-        tagId: 'main', name: '反闪', singleFramework: true, dim: 'inhibition', metricUnit: 'ms', smallerBetter: true, evalLevel: 2,
-        goalText: '对手往左虚晃，你往右闪避；永远反着来',
-        demoDesc: '滑动拳台卡片或点方向键极限反闪，克制顺向本能',
+        tagId: 'main', name: '反闪', shortTitle: '反向口令', singleFramework: true, dim: 'inhibition', metricUnit: 'ms', smallerBetter: true, evalLevel: 2,
+        goalText: '对手往左晃，你往右反方向闪！',
+        ruleMainHtml: '对手往左晃，你往右反方向闪！',
+        ruleSubText: '滑动或点按键，永远反着来',
+        gestureText: '👆 朝箭头相反的方向滑或点',
+        demoDesc: '滑动拳台卡片或点方向键极限反闪',
         levels: ['L1 左右16招', 'L2 四向18招', 'L3 图文20招', 'L4 快闪22招', 'L5 虚晃24招', 'L6 拳王26招']
       }
     ]
   },
+  {
+    id: 'pin_needle', name: '见缝插针', icon: '🌍', homeDim: 'inhibition',
+    desc: '旋转小行星看准空隙发射信号旗',
+    tags: [
+      {
+        tagId: 'main', name: '插旗', shortTitle: '见缝插针', singleFramework: true, dim: 'inhibition', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        goalText: '对准星球空隙，轻点发射信号旗！',
+        ruleMainHtml: '对准星球空隙，轻点发射信号旗！',
+        ruleSubText: '插进空隙即得分，别碰旧旗',
+        gestureText: '👆 看准空隙轻点盘面发射',
+        demoDesc: '对准底部发射轨道稳稳出手',
+        levels: ['L1 8旗匀速', 'L2 11旗标准', 'L3 13旗变速', 'L4 15旗反转', 'L5 17旗混变', 'L6 20旗星主']
+      }
+    ]
+  },
 
-  // 主场：工作记忆
+  // 主场：记忆力
+  {
+    id: 'tujian_quiz', name: '图鉴问答', icon: '🖼️', homeDim: 'memory',
+    desc: '100张插画纯随机现场探案 · 答对点亮画册',
+    tags: [
+      {
+        tagId: 'main', name: '探案', shortTitle: '图鉴问答', singleFramework: true, dim: 'memory', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        goalText: '观察插画细节，翻面四选一作答！',
+        ruleMainHtml: '观察插画细节，翻面四选一作答！',
+        ruleSubText: '看图软计时不扣分，随时翻面',
+        gestureText: '👆 记住细节后点按钮翻面',
+        demoDesc: '100张全图库纯随机不重复出图，答错红圈核对',
+        levels: ['L1 22秒/4卡', 'L2 18秒/5卡', 'L3 15秒/5卡', 'L4 12秒/5卡', 'L5 10秒/5卡', 'L6 8秒/6卡']
+      }
+    ]
+  },
   {
     id: 'memory_grid', name: '记忆格', icon: '🚓', homeDim: 'memory',
     desc: '警察抓小偷路线追缉 + 偷吃地鼠瞬间抓捕',
     tags: [
       {
-        tagId: 'path', name: '警察抓小偷', dim: 'memory', metricUnit: 'pass', smallerBetter: false, evalLevel: 2,
-        goalText: '盯紧小偷从起点逃往终点的路线，化身警察沿路抓获',
-        demoDesc: '小偷连贯跑过街区后隐去踪迹，警察从起点一步步追到终点（系数 1.15）',
+        tagId: 'path', name: '警察抓小偷', shortTitle: '抓小偷', dim: 'memory', metricUnit: 'pass', smallerBetter: false, evalLevel: 2,
+        goalText: '记牢小偷路线，从开始追到结束！',
+        ruleMainHtml: '记牢小偷路线，从开始追到结束！',
+        ruleSubText: '走偏不中断，沿原路抓获他',
+        gestureText: '👆 等小偷跑完，沿原路点击',
+        demoDesc: '小偷连贯跑过街区后隐去踪迹，警察沿原路追捕（系数 1.15）',
         levels: ['L1 3×3街区', 'L2 4×4巷战', 'L3 4×4夜巡', 'L4 5×5迷城', 'L5 5×5神探', 'L6 6×6天网']
       },
       {
-        tagId: 'instant', name: '抓地鼠', dim: 'memory', metricUnit: 'pass', smallerBetter: false, evalLevel: 2,
-        goalText: '记住同时探头偷吃的小地鼠洞口，缩回后全揪出来',
-        demoDesc: '多只地鼠同时探头再缩回，不限点击先后顺序（系数 1.00）',
+        tagId: 'instant', name: '抓地鼠', shortTitle: '抓地鼠', dim: 'memory', metricUnit: 'pass', smallerBetter: false, evalLevel: 2,
+        goalText: '记住探头地鼠洞口，缩回后全点出！',
+        ruleMainHtml: '记住探头地鼠洞口，缩回后全点出！',
+        ruleSubText: '不限点击先后，找齐即过关',
+        gestureText: '👆 记住探头洞口再逐个点击',
+        demoDesc: '多只地鼠同时探头再缩回，不限点击先后（系数 1.00）',
         levels: ['L1 3×3草坪', 'L2 4×4果园', 'L3 4×4多鼠', 'L4 5×5菜地', 'L5 5×5四轮', 'L6 6×6鼠王']
       }
     ]
@@ -935,8 +1006,11 @@ const FRAMEWORKS = [
     desc: '特工电报闪现 · 从后往前倒拨金库密码',
     tags: [
       {
-        tagId: 'main', name: '破译', singleFramework: true, dim: 'memory', metricUnit: 'pass', smallerBetter: false, evalLevel: 2,
-        goalText: '记住闪过的特工电报码，等下倒着拨号解锁金库',
+        tagId: 'main', name: '破译', shortTitle: '倒序复述', singleFramework: true, dim: 'memory', metricUnit: 'pass', smallerBetter: false, evalLevel: 2,
+        goalText: '记住闪过的密码，从后往前倒输！',
+        ruleMainHtml: '记住闪过的密码，从后往前倒输！',
+        ruleSubText: '单轮失误不中断，倒着拨号',
+        gestureText: '👆 看完数字后从右往左倒输',
         demoDesc: '记忆阶段自动压低背景音，从右往左倒拨密码盘',
         levels: ['L1 3位密码', 'L2 4位密码', 'L3 5位密码', 'L4 6位密码', 'L5 7位金库', 'L6 8位绝密']
       }
@@ -947,47 +1021,47 @@ const FRAMEWORKS = [
     desc: '开局透视惊喜盲盒 · 两两掀开配成对',
     tags: [
       {
-        tagId: 'main', name: '盲盒', singleFramework: true, dim: 'memory', metricUnit: 'count', smallerBetter: true, evalLevel: 2,
-        goalText: '掀开两个惊喜盲盒，记住位置凑成同款一对',
+        tagId: 'main', name: '盲盒', shortTitle: '翻牌配对', singleFramework: true, dim: 'memory', metricUnit: 'count', smallerBetter: true, evalLevel: 2,
+        goalText: '掀开两个盲盒，记住位置配成对！',
+        ruleMainHtml: '掀开两个盲盒，记住位置配成对！',
+        ruleSubText: '翻错自动盖回，步数少分高',
+        gestureText: '👆 记住预看图案，两两掀开',
         demoDesc: '起手至少 3 对 6 只盲盒，翻开次数越少星级越高',
         levels: ['L1 3对六盒', 'L2 4对八盒', 'L3 6对十二盒', 'L4 8对萌宠盒', 'L5 10对礼盒', 'L6 10对暗移']
       }
     ]
   },
-  {
-    id: 'tujian_quiz', name: '图鉴问答', icon: '🖼️', homeDim: 'memory',
-    desc: '100张插画纯随机现场探案 · 答对点亮侦探画册',
-    tags: [
-      {
-        tagId: 'main', name: '探案', singleFramework: true, dim: 'memory', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
-        goalText: '看清插画现场细节，合上卷宗四选一破案',
-        demoDesc: '100张全图库纯随机不重复出图，答错翻回原图画红圈取证',
-        levels: ['L1 22秒/4卡', 'L2 18秒/5卡', 'L3 15秒/5卡', 'L4 12秒/5卡', 'L5 10秒/5卡', 'L6 8秒/6卡']
-      }
-    ]
-  },
 
-  // 主场：灵活性（舒尔特正式统一归入灵活性，列表展示与测评点亮100%同源一致！）
+  // 主场：灵活性
   {
     id: 'seq_grid', name: '序列点格', icon: '🚨', homeDim: 'flexibility',
     desc: '按序剪线拆弹 / 双频密码锁 / 火箭倒数点火',
     tags: [
       {
-        tagId: 'schulte', name: '舒尔特', dim: 'flexibility', metricUnit: 'time', smallerBetter: true, evalLevel: 2,
-        goalText: '化身拆弹专家：从 1 号开始，按顺序点完解除警报',
+        tagId: 'schulte', name: '舒尔特', shortTitle: '舒尔特', dim: 'flexibility', metricUnit: 'time', smallerBetter: true, evalLevel: 2,
+        goalText: '从 1 开始，按顺序一路点完！',
+        ruleMainHtml: '从 1 开始，按顺序一路点完！',
+        ruleSubText: '点错不中断进度，稳步连点',
+        gestureText: '👆 从 1 开始按数字顺序点击',
         demoDesc: '点错不中断只记一次失误，5×5 在 25 秒内约 80 分',
         levels: ['L1 3×3引线', 'L2 4×4标准', 'L3 5×5经典', 'L4 彩键5×5', 'L5 6×6高密', 'L6 移位5×5']
       },
       {
-        tagId: 'alt', name: '交替', dim: 'flexibility', metricUnit: 'time', smallerBetter: true, evalLevel: 2,
-        goalText: '按 1、A、2、B 蓝紫双频密码交替解锁',
-        demoDesc: '数字与字母双轨切换，时限门槛较舒尔特宽容约三成',
+        tagId: 'alt', name: '交替', shortTitle: '双频交替', dim: 'flexibility', metricUnit: 'time', smallerBetter: true, evalLevel: 2,
+        goalText: '按 1、A、2、B 交替顺序点击！',
+        ruleMainHtml: '按 1、A、2、B 交替顺序点击！',
+        ruleSubText: '点错不中断进度，数母交替',
+        gestureText: '👆 按 1 → A → 2 → B 交替点',
+        demoDesc: '数字与字母双轨切换',
         levels: ['L1 3×3八键', 'L2 4×4十六键', 'L3 5×4二十键', 'L4 5×5廿四键', 'L5 混色24键', 'L6 6×6卅六键']
       },
       {
-        tagId: 'reverse', name: '正反', dim: 'flexibility', metricUnit: 'time', smallerBetter: true, evalLevel: 2,
-        goalText: '火箭倒数点火：从最大号一路倒着点回 1 升空',
-        demoDesc: '星空发射台，开局金光预演倒数方向，从最大数点回 1',
+        tagId: 'reverse', name: '正反', shortTitle: '倒序点火', dim: 'flexibility', metricUnit: 'time', smallerBetter: true, evalLevel: 2,
+        goalText: '从最大的数开始，倒着点回 1！',
+        ruleMainHtml: '从最大的数开始，倒着点回 1！',
+        ruleSubText: '点错不中断进度，倒数连点',
+        gestureText: '👆 从最大数字倒着点回 1',
+        demoDesc: '从最大数一路倒着点回 1',
         levels: ['L1 3×3倒数', 'L2 4×4倒数', 'L3 5×5倒数', 'L4 彩星5×5', 'L5 6×6倒数', 'L6 盲倒数5×5']
       }
     ]
@@ -997,9 +1071,12 @@ const FRAMEWORKS = [
     desc: '破译外星飞船悄悄变换的通行暗号',
     tags: [
       {
-        tagId: 'main', name: '破译暗号', singleFramework: true, dim: 'flexibility', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
-        goalText: '先按颜色对上外星母牌暗号，规则暗变后迅速换挡',
-        demoDesc: '开局明示颜色暗号，外星飞船换规则后凭反馈敏锐转向',
+        tagId: 'main', name: '破译暗号', shortTitle: '规则变脸', singleFramework: true, dim: 'flexibility', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        goalText: '先按颜色配对，规则暗变快换挡！',
+        ruleMainHtml: '先按颜色配对，规则暗变快换挡！',
+        ruleSubText: '变规则首探不扣分，看提示转',
+        gestureText: '👆 选与母牌特征一致的卡牌',
+        demoDesc: '开局明示颜色暗号，换规则后凭反馈敏锐转向',
         levels: ['L1 双维明示', 'L2 双维微示', 'L3 双维暗切', 'L4 三维破译', 'L5 三维快切', 'L6 三维盲切']
       }
     ]
@@ -1504,3 +1581,253 @@ const TimedTrialHelper = {
     }
   }
 };
+
+// =====================================================================
+// 10. P2 结算结论句 30 条短评库（每维高分 3 条 + 低分 3 条，共 30 条）
+// =====================================================================
+const CONCLUSION_BANK = {
+  attention: {
+    high: ['眼神准得像鹰眼雷达', '细节捕捉稳准狠', '专注锁定滴水不漏'],
+    low:  ['注意力再聚拢一点', '眼神索敌还能更稳', '抗走神可以多练练']
+  },
+  memory: {
+    high: ['脑内缓存堪比高清相机', '过目不忘记忆超稳', '线索收纳井井有条'],
+    low:  ['记忆力再唤醒一下', '瞬时记忆还能扩容', '多翻几局记忆更牢']
+  },
+  speed: {
+    high: ['反应快得像小火箭', '出手利落快如闪电', '指尖反射弧超敏锐'],
+    low:  ['反应力再提提速', '热身几局手速更快', '出手节奏还能更果断']
+  },
+  inhibition: {
+    high: ['急刹控场稳如泰山', '假动作面前零误触', '克制冲动定力十足'],
+    low:  ['抑制力再练练', '遇到诱饵慢半拍更稳', '急停收手可以多磨练']
+  },
+  flexibility: {
+    high: ['换挡转弯丝滑无缝', '多线程切换游刃有余', '规则变幻一秒跟上'],
+    low:  ['灵活性再松快一点', '换规则时深呼吸换挡', '多练切换思维更轻巧']
+  }
+};
+
+function buildEvalConclusionSentence(dimScores, seedIdx = 0) {
+  const valid = DIMS.filter(d => typeof dimScores[d.key] === 'number')
+    .map((d, orderIdx) => ({ key: d.key, label: d.label, score: dimScores[d.key], orderIdx }));
+  if (valid.length === 0) return '测完五维，看看哪项最强、哪项最弱';
+  if (valid.length === 1) {
+    const only = valid[0];
+    const pool = only.score >= 75 ? CONCLUSION_BANK[only.key].high : CONCLUSION_BANK[only.key].low;
+    return `${pool[0]}，继续测完其余维度吧`;
+  }
+  const byHigh = valid.slice().sort((a, b) => (b.score - a.score) || (a.orderIdx - b.orderIdx));
+  const byLow  = valid.slice().sort((a, b) => (a.score - b.score) || (a.orderIdx - b.orderIdx));
+  const best = byHigh[0];
+  const worst = byLow[0];
+  const pickIdx = Math.abs(seedIdx) % 3;
+  const firstHalf = CONCLUSION_BANK[best.key].high[pickIdx];
+  const secondHalf = CONCLUSION_BANK[worst.key].low[pickIdx];
+  return `${firstHalf}，${secondHalf}`;
+}
+
+function getSingleGameShortComment(score, isNewBest = false) {
+  if (isNewBest && score >= 80) return '刷新纪录，手感正烫！';
+  if (score >= 95) return '近乎满分的超神发挥！';
+  if (score >= 85) return '节奏稳健，干脆利落！';
+  if (score >= 70) return '发挥不错，再冲一档！';
+  if (score >= 55) return '顺利过关，稳扎稳打！';
+  return '热身完毕，再来一局找手感！';
+}
+
+// 维度历史最高分查询（P2 单局结算「本维最佳 vs 本次」）
+function getDimensionHistoricalBest(dimKey, fallbackScore = 0) {
+  let maxS = fallbackScore;
+  ALL_TAGS.filter(t => t.dim === dimKey).forEach(t => {
+    const rec = save.tags[t.tagKey];
+    if (rec && typeof rec.latestScore === 'number' && rec.latestScore > maxS) maxS = rec.latestScore;
+  });
+  (save.history || []).forEach(h => {
+    const meta = TAG_MAP[h.tagKey];
+    if (meta && meta.dim === dimKey && typeof h.score === 'number' && h.score > maxS) {
+      maxS = h.score;
+    }
+  });
+  return maxS;
+}
+
+// =====================================================================
+// 11. 局内统一状态桥接器 HudBridge（固定 M:SS 计时器 + 得分跳动 + 连击显隐 + 进度条）
+// =====================================================================
+function formatMMSS(totalSeconds) {
+  const s = Math.max(0, Math.ceil(totalSeconds));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}:${String(rem).padStart(2, '0')}`;
+}
+
+const HudBridge = (() => {
+  let liveScore = 0;
+  let liveCombo = 0;
+  let syncIv = null;
+  let startedAtV = 0;
+  let customManaged = false; // bubble_pop 自行精细管理 +10 跳字
+
+  function renderScoreAndCombo(bump = false) {
+    const sEl = document.getElementById('igScoreText');
+    const cEl = document.getElementById('igComboText');
+    if (sEl) {
+      sEl.textContent = `得分 ${liveScore}`;
+      if (bump) {
+        sEl.classList.remove('bump');
+        void sEl.offsetWidth;
+        sEl.classList.add('bump');
+      }
+    }
+    if (cEl) {
+      if (liveCombo <= 0) {
+        cEl.style.display = 'none';
+      } else {
+        cEl.style.display = 'inline-block';
+        cEl.classList.toggle('high-combo', liveCombo >= 10);
+        // 第 5 & 9 节：连击 >= 5 时加火苗图标（图标与文字并存，不单靠颜色）
+        cEl.textContent = liveCombo >= 5 ? `🔥 连击 ×${liveCombo}` : `连击 ×${liveCombo}`;
+      }
+    }
+  }
+
+  function setTimerDisplay(seconds, isCountdown = true) {
+    const pill = document.getElementById('playTimerPill');
+    const dig = document.getElementById('playTimerDigits');
+    if (dig) dig.textContent = formatMMSS(seconds);
+    if (pill) {
+      const urgent = isCountdown && seconds <= 5 && seconds > 0;
+      pill.classList.toggle('is-urgent', urgent);
+    }
+  }
+
+  function setProgressPct(pct) {
+    const fill = document.getElementById('igProgressFill');
+    if (fill) fill.style.width = `${Math.max(0, Math.min(100, pct)).toFixed(1)}%`;
+  }
+
+  function startAutoSync(isCustom = false) {
+    stopAutoSync();
+    liveScore = 0;
+    liveCombo = 0;
+    customManaged = isCustom;
+    startedAtV = GameClock.now();
+    renderScoreAndCombo(false);
+    setProgressPct(0);
+    setTimerDisplay(0, false);
+
+    if (!isCustom) {
+      syncIv = GameClock.setInterval(() => {
+        // 同步连击与进度
+        if (typeof streakCount === 'number' && streakCount !== liveCombo) {
+          const increased = streakCount > liveCombo;
+          liveCombo = streakCount;
+          if (increased) liveScore += 10;
+          renderScoreAndCombo(increased);
+        }
+        if (typeof currentProgressPct === 'number') {
+          setProgressPct(currentProgressPct);
+        }
+        // 自动探测盘内倒计时或正计时并转为标准 M:SS
+        const cdIds = ['qsTime', 'fdTimer', 'ssTimer'];
+        for (const id of cdIds) {
+          const el = document.getElementById(id);
+          if (el) {
+            const v = parseFloat(el.textContent);
+            if (!isNaN(v)) { setTimerDisplay(v, true); return; }
+          }
+        }
+        const tjEl = document.getElementById('tjSecLeft');
+        if (tjEl) {
+          const m = tjEl.textContent.match(/(\d+)/);
+          if (m) { setTimerDisplay(Number(m[1]), true); return; }
+        }
+        const ringIds = ['bjRingSec', 'rcRingSec'];
+        for (const id of ringIds) {
+          const el = document.getElementById(id);
+          if (el && el.offsetParent !== null) {
+            const v = parseFloat(el.textContent);
+            if (!isNaN(v)) { setTimerDisplay(v, true); return; }
+          }
+        }
+        const elapsed = Math.floor((GameClock.now() - startedAtV) / 1000);
+        setTimerDisplay(elapsed, false);
+      }, 90);
+    }
+  }
+
+  function stopAutoSync() {
+    if (syncIv !== null) {
+      GameClock.clear(syncIv);
+      syncIv = null;
+    }
+  }
+
+  return {
+    startAutoSync,
+    stopAutoSync,
+    addScore(delta = 10, nextCombo = 1) {
+      liveScore = Math.max(0, liveScore + delta);
+      liveCombo = Math.max(0, nextCombo);
+      renderScoreAndCombo(delta > 0);
+    },
+    resetCombo() {
+      liveCombo = 0;
+      renderScoreAndCombo(false);
+    },
+    getScore: () => liveScore,
+    getCombo: () => liveCombo,
+    setTimerDisplay,
+    setProgressPct
+  };
+})();
+
+// =====================================================================
+// 12. 第 9 节：低端机帧率监测自动降级（连续 1 秒 < 40fps 锁定单层柔影，本局内不来回闪烁）
+// =====================================================================
+const FpsGuard = (() => {
+  let active = false;
+  let rafId = null;
+  let frames = 0;
+  let windowStart = 0;
+  let degradedThisGame = false;
+
+  function tick(ts) {
+    if (!active || degradedThisGame) return;
+    if (!windowStart) windowStart = ts;
+    frames++;
+    const elapsed = ts - windowStart;
+    if (elapsed >= 1000) {
+      const fps = (frames * 1000) / elapsed;
+      if (fps < 40 && !GameClock.isPaused() && document.visibilityState === 'visible') {
+        degradedThisGame = true;
+        document.body.classList.add('low-fps-mode');
+        return;
+      }
+      frames = 0;
+      windowStart = ts;
+    }
+    rafId = window.requestAnimationFrame(tick);
+  }
+
+  return {
+    startForGame() {
+      degradedThisGame = false;
+      document.body.classList.remove('low-fps-mode');
+      frames = 0;
+      windowStart = 0;
+      active = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(tick);
+    },
+    stop() {
+      active = false;
+      if (rafId) { window.cancelAnimationFrame(rafId); rafId = null; }
+    },
+    forceDegradeForTest() {
+      degradedThisGame = true;
+      document.body.classList.add('low-fps-mode');
+    }
+  };
+})();

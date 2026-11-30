@@ -73,6 +73,226 @@ function spawnPopParticles(cellEl, color = '#10B981') {
 }
 
 // ---------------------------------------------------------------------
+// 框架 0：气泡快戳 · 反应力 (bubble_pop:main) — A套粘土拟态首推范例游戏
+// 规格：三档视觉圆径 56 / 44 / 36（统一套 ≥44×44 触控外盒），同屏 5~7 颗且边缘间距 ≥8px；
+// 粉泡带 3px 实线白描边 + 左上径向高光；戳对 scale(0.92) 150ms 啵一声消失 +10 升连击，戳错左右抖 ±4px 240ms 不消失不扣分只清零连击！
+// ---------------------------------------------------------------------
+function runBubblePop(stage, levelIdx) {
+  const tagKey = 'bubble_pop:main';
+  const lvl = Math.max(0, Math.min(5, levelIdx));
+  const cfgs = [
+    { durSec: 20, count: 5, targetHits: 18, colors: ['blue'] },
+    { durSec: 24, count: 6, targetHits: 24, colors: ['blue'] },
+    { durSec: 25, count: 6, targetHits: 28, colors: ['blue'] },
+    { durSec: 26, count: 6, targetHits: 30, colors: ['blue', 'yellow'] },
+    { durSec: 28, count: 7, targetHits: 35, colors: ['blue', 'yellow', 'green'] },
+    { durSec: 30, count: 7, targetHits: 40, colors: ['blue', 'yellow', 'green'] }
+  ];
+  const cfg = cfgs[lvl];
+  const SIZES = [56, 44, 36];
+
+  stage.innerHTML = `<div class="bubble-arena" id="bpArena"></div>`;
+  const arena = document.getElementById('bpArena');
+
+  let hits = 0, wrongTaps = 0, spawnSeq = 0, ended = false;
+  const activeBubbles = new Map(); // id -> { id, x, y, size, hitRadius, isPink, wrapEl, bubbleEl }
+  isGameInProgress = true;
+  const startedAtV = GameClock.now();
+  HudBridge.setTimerDisplay(cfg.durSec, true);
+  HudBridge.setProgressPct(0);
+
+  const getArenaRect = () => {
+    const w = arena.clientWidth || 308;
+    const h = arena.clientHeight || 276;
+    return { w, h };
+  };
+
+  const findSafePosition = (size, rng) => {
+    const { w, h } = getArenaRect();
+    const hitBox = Math.max(44, size);
+    const pad = Math.ceil(hitBox / 2) + 8;
+    const minX = pad, maxX = Math.max(pad + 10, w - pad);
+    const minY = pad, maxY = Math.max(pad + 10, h - pad);
+
+    for (let attempt = 0; attempt < 90; attempt++) {
+      const x = Math.round(minX + rng() * (maxX - minX));
+      const y = Math.round(minY + rng() * (maxY - minY));
+      let ok = true;
+      for (const b of activeBubbles.values()) {
+        const minCenterDist = (size / 2) + (b.size / 2) + 10; // 保证视觉边缘间距 ≥ 10px (>8px)
+        const minHitDist = 46; // 保证 44pt 触控中心不互相重叠抢点
+        const reqDist = Math.max(minCenterDist, minHitDist);
+        const dx = x - b.x, dy = y - b.y;
+        if (dx * dx + dy * dy < reqDist * reqDist) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) return { x, y };
+    }
+    // 兜底网格空位扫描，严格保证 ≥8px 间距
+    const cols = 4, rows = 3;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const gx = Math.round(pad + ((c + 0.5) / cols) * (w - pad * 2));
+        const gy = Math.round(pad + ((r + 0.5) / rows) * (h - pad * 2));
+        let ok = true;
+        for (const b of activeBubbles.values()) {
+          const req = (size / 2) + (b.size / 2) + 9;
+          if (Math.hypot(gx - b.x, gy - b.y) < req) { ok = false; break; }
+        }
+        if (ok) return { x: gx, y: gy };
+      }
+    }
+    return { x: Math.round(w / 2), y: Math.round(h / 2) };
+  };
+
+  const countPinkOnBoard = () => {
+    let c = 0;
+    for (const b of activeBubbles.values()) if (b.isPink && !b.popping) c++;
+    return c;
+  };
+
+  const spawnOneBubble = (forcePink = null) => {
+    if (ended || activeBubbles.size >= cfg.count) return;
+    const id = ++spawnSeq;
+    const rng = makeRoundRng(id * 17 + hits * 3);
+    const size = SIZES[id % SIZES.length];
+    const pinkNow = countPinkOnBoard();
+    const isPink = forcePink !== null ? forcePink : (pinkNow < 2 ? true : (pinkNow >= cfg.count - 2 ? false : rng() < 0.52));
+    const colorCls = isPink
+      ? 'b-pink'
+      : ('b-' + cfg.colors[Math.floor(rng() * cfg.colors.length)]);
+    const pos = findSafePosition(size, rng);
+
+    const wrap = document.createElement('div');
+    wrap.className = 'bubble-hit-wrap';
+    wrap.style.left = `${pos.x}px`;
+    wrap.style.top = `${pos.y}px`;
+    wrap.style.width = `${Math.max(44, size)}px`;
+    wrap.style.height = `${Math.max(44, size)}px`;
+    wrap.dataset.kind = isPink ? 'pink' : 'distractor';
+
+    const bub = document.createElement('div');
+    bub.className = `clay-bubble ${colorCls}`;
+    bub.style.width = `${size}px`;
+    bub.style.height = `${size}px`;
+    wrap.appendChild(bub);
+
+    const record = { id, x: pos.x, y: pos.y, size, isPink, popping: false, wrapEl: wrap, bubbleEl: bub };
+    activeBubbles.set(id, record);
+
+    wrap.onpointerdown = (e) => {
+      e.preventDefault();
+      if (ended || GameClock.isPaused() || record.popping) return;
+      if (record.isPink) {
+        record.popping = true;
+        hits++;
+        streakCount++;
+        HudBridge.addScore(10, streakCount);
+        SoundEngine.gopherPop(true);
+        const reduce = document.body.classList.contains('reduce-motion');
+        bub.classList.add('popping');
+        if (!reduce) spawnPopParticles(wrap, '#F06292');
+        addTimeout(() => {
+          wrap.remove();
+          activeBubbles.delete(id);
+          if (!ended) {
+            // 维持盘面 5~7 颗，且至少有 2 颗粉泡可点，偶尔刷新一颗干扰泡位置保持鲜活
+            if (!isPink || countPinkOnBoard() < 2) {
+              spawnOneBubble(true);
+            } else {
+              spawnOneBubble(null);
+            }
+            if (hits % 3 === 0) recycleOldestDistractor();
+          }
+        }, reduce ? 45 : 145);
+      } else {
+        // 第 8 节铁律：戳错原位左右抖 ±4pt 两次 240ms，不消失、不扣已得分，连击清零，零弹窗！
+        wrongTaps++;
+        streakCount = 0;
+        HudBridge.resetCombo();
+        SoundEngine.err();
+        if (currentMistakes.length < 8) {
+          currentMistakes.push(`第 ${hits + wrongTaps} 次点击误触了非粉色干扰气泡（连击重置）`);
+        }
+        bub.classList.remove('wrong-shake');
+        void bub.offsetWidth;
+        bub.classList.add('wrong-shake');
+        addTimeout(() => bub.classList.remove('wrong-shake'), 250);
+      }
+    };
+
+    arena.appendChild(wrap);
+  };
+
+  const recycleOldestDistractor = () => {
+    for (const [id, b] of activeBubbles.entries()) {
+      if (!b.isPink && !b.popping) {
+        b.popping = true;
+        b.bubbleEl.style.opacity = '0';
+        addTimeout(() => {
+          b.wrapEl.remove();
+          activeBubbles.delete(id);
+          if (!ended) spawnOneBubble(false);
+        }, 130);
+        break;
+      }
+    }
+  };
+
+  const populateInitialBoard = () => {
+    // 保证首屏即有至少 3 颗粉泡 + 其余蓝/彩干扰泡，涵盖 56/44/36 三档尺寸
+    for (let i = 0; i < cfg.count; i++) {
+      const forcePink = i < 3 ? true : (i === cfg.count - 1 ? false : null);
+      spawnOneBubble(forcePink);
+    }
+  };
+
+  const finishBubblePop = () => {
+    if (ended) return;
+    ended = true;
+    isGameInProgress = false;
+    if (hits <= 0) {
+      settleTagGame({
+        tagKey, levelIdx: lvl, score: 6,
+        metricText: `戳中 0 颗`,
+        numericVal: 0, smallerBetter: false, unitText: '颗',
+        ruleText: '气泡快戳：限时戳中粉色目标气泡计分，戳错不扣已得分',
+        extraBadges: [`粉色命中 0颗`, `误戳干扰 ${wrongTaps}次`],
+        rawRecord: { hits: 0, wrongTaps, pts: 0 }
+      });
+      return;
+    }
+    const hitRatio = hits / cfg.targetHits;
+    const accBonus = hits / Math.max(1, hits + wrongTaps * 0.5);
+    const rawBase = Math.min(99, 28 + Math.min(1.18, hitRatio) * 56 + accBonus * 14);
+    const finalScore = finalizeTagScore(tagKey, rawBase, hits, hits + wrongTaps);
+    settleTagGame({
+      tagKey, levelIdx: lvl, score: finalScore,
+      metricText: `戳破 ${hits} 颗 (${hits * 10}分)`,
+      numericVal: hits, smallerBetter: false, unitText: '颗',
+      ruleText: '气泡快戳：戳破粉色气泡 +10 分，戳错不扣已得分仅重数连击',
+      extraBadges: [`戳破粉泡 ${hits}颗`, `局内得分 ${hits * 10}`, `误触重数 ${wrongTaps}次`],
+      rawRecord: { hits, wrongTaps, pts: hits * 10 }
+    });
+  };
+
+  populateInitialBoard();
+
+  addInterval(() => {
+    if (ended) return;
+    const elapsedSec = (GameClock.now() - startedAtV) / 1000;
+    const remainSec = Math.max(0, cfg.durSec - elapsedSec);
+    HudBridge.setTimerDisplay(remainSec, true);
+    HudBridge.setProgressPct((elapsedSec / cfg.durSec) * 100);
+    if (remainSec <= 0) {
+      finishBubblePop();
+    }
+  }, 80);
+}
+
+// ---------------------------------------------------------------------
 // 框架 1：圆盘点按 (disc_tap:classic | disc_tap:hold_back)
 // ---------------------------------------------------------------------
 function runDiscTap(stage, tagId, levelIdx) {
@@ -200,10 +420,15 @@ function runDiscTap(stage, tagId, levelIdx) {
           });
         } else {
           state = 'between';
-          setVisual('', '⚡', `${rt} ms`, '轻触圆盘继续下一轮 ›');
+          setVisual('', '⚡', `${rt} ms`, '准备抓拍下一颗流星…');
+          addTimeout(() => {
+            if (state === 'between') { pad.style.background = ''; startRound(); }
+          }, 520);
         }
       }
     };
+    // 第 8 节：进入页面直接开始，不设开局确认按钮
+    startRound();
   } else {
     // 忍住标签（抑制）：带红绿信号灯边框 + 红叉短促停顿音 + 误点红叉一次扣 8 分，反应快仅小幅加分封顶
     const cfgs = [
@@ -371,6 +596,9 @@ function runDiscTap(stage, tagId, levelIdx) {
         }
       }
     };
+    // 第 8 节：进入页面直接开始，不设开局确认按钮
+    isGameInProgress = true;
+    runBeat();
   }
 }
 

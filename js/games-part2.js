@@ -1111,7 +1111,7 @@ function openCollectionModal(filterCat = null) {
 
 function renderCollectionGallery(cards) {
   const got = new Set(save.tujianCollection || []);
-  document.getElementById('colCountTitle').textContent = `📖 我的 100 卡图鉴（已点亮 ${got.size} / ${cards.length}）`;
+  document.getElementById('colCountTitle').textContent = `图鉴画册（已收集 ${got.size} / ${cards.length}）`;
   const cats = ['全部', '动物', '自然', '生活', '科学', '运动'];
   const tabsEl = document.getElementById('colFilterBar');
   tabsEl.innerHTML = cats.map(c =>
@@ -1135,11 +1135,11 @@ function renderCollectionGallery(cards) {
         zoom.style.display = 'block';
         zoom.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-            <b style="font-size:14px;color:#1A365D">${card.id}. ${card.title}（${card.category}）</b>
-            <button class="btn btn-outline" style="padding:3px 10px;font-size:11px" onclick="document.getElementById('colCardZoom').style.display='none'">收起</button>
+            <b style="font-size:14px;color:var(--ink)">${card.id}. ${card.title}（${card.category}）</b>
+            <button class="btn-pill-clay" style="min-height:32px;padding:4px 10px;font-size:12px" onclick="document.getElementById('colCardZoom').style.display='none'">收起</button>
           </div>
-          <img src="${card.imgUrl}" style="width:100%;border-radius:10px;border:1.5px solid #E2CEA2" alt="${card.title}"/>
-          <div style="font-size:12px;font-weight:700;color:#243447;margin-top:6px;text-align:left">💡 ${card.knowledge}</div>
+          <img src="${card.imgUrl}" style="width:100%;border-radius:14px" alt="${card.title}"/>
+          <div style="font-size:12.5px;font-weight:700;color:var(--ink-2);margin-top:6px;text-align:left">💡 ${card.knowledge}</div>
         `;
       };
     }
@@ -1341,30 +1341,29 @@ function runSeqGrid(stage, tagId, levelIdx) {
     }, 40);
   };
 
-  document.getElementById('sgStartBtn').onclick = () => {
-    SoundEngine.countdownStart(1);
-    document.getElementById('sgOverlay').style.display = 'none';
-    cells.forEach(c => c.classList.remove('hidden-num'));
+  // 第 8 节铁律：进入页面直接开局，不设开局确认按钮！
+  const overlayEl = document.getElementById('sgOverlay');
+  if (overlayEl) overlayEl.style.display = 'none';
+  cells.forEach(c => c.classList.remove('hidden-num'));
 
-    if (isRev) {
-      // PDF 第9页硬性要求：正反标签先快速演示一遍倒序方向（最大3个数依次闪金光）再开始计时！
-      const previewSteps = [0, 1, 2];
-      previewSteps.forEach((si, idx) => {
-        addTimeout(() => {
-          const targetVal = seq[si];
-          const cellIdx = boardVals.indexOf(targetVal);
-          if (cellIdx >= 0 && cells[cellIdx]) {
-            cells[cellIdx].style.boxShadow = '0 0 0 4px #F59F00';
-            SoundEngine.click();
-            addTimeout(() => { if (cells[cellIdx]) cells[cellIdx].style.boxShadow = ''; }, 240);
-          }
-        }, idx * 250);
-      });
-      addTimeout(launchPlayClock, 800);
-    } else {
-      launchPlayClock();
-    }
-  };
+  if (isRev) {
+    // 正反标签：开局快速演示一遍倒序方向（最大3个数依次闪琥珀金光）后自动开始计时
+    const previewSteps = [0, 1, 2];
+    previewSteps.forEach((si, idx) => {
+      addTimeout(() => {
+        const targetVal = seq[si];
+        const cellIdx = boardVals.indexOf(targetVal);
+        if (cellIdx >= 0 && cells[cellIdx]) {
+          cells[cellIdx].style.boxShadow = '0 0 0 4px var(--amber)';
+          SoundEngine.click();
+          addTimeout(() => { if (cells[cellIdx]) cells[cellIdx].style.boxShadow = ''; }, 240);
+        }
+      }, idx * 240);
+    });
+    addTimeout(launchPlayClock, 760);
+  } else {
+    launchPlayClock();
+  }
 }
 
 // ---------------------------------------------------------------------

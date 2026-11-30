@@ -1,13 +1,15 @@
 // =====================================================================
-// V6 界面与主流程控制器：
-// - 新用户态 / 已测态双主页重排（PDF 第6-7页）
-// - 游戏库二级页（P1-2 自动换行筛选条）+ 框架详情页（第10页独立标签存档与L1~L6进度）
-// - P0-4 弹窗与切后台统一暂停保护
-// - 五维随机抽标签测评、补短/扬长包、挑战包与种子PK、3×高清海报分享卡
+// V7.0 A套粘土拟态 (Claymorphism) 界面与状态流转总控
+// 严格执行 11 页规范：
+// - 全局 10 基础令牌 + 5 固定维度色（注意力->记忆力->反应力->抑制力->灵活性）
+// - 零开局确认弹窗：首页点「开始测评 →」或选关点「开始游戏 →」直接进局开跑
+// - 首页三态（未测大卡 + 预告条 / 中途续测卡 / 已测横卡 + 五维雷达缩略卡）
+// - 游戏内四段框架 + 白色 85% 暂停遮罩 + 继续后 0.8s 防误触缓冲层
+// - 结算页三变体（测评完成总报告 / 测评局间直接进下一维 / 单局本维最佳对比）
 // =====================================================================
 
-let currentFrameworkId = 'seq_grid';
-let currentTagKey = 'seq_grid:schulte';
+let currentFrameworkId = 'bubble_pop';
+let currentTagKey = 'bubble_pop:main';
 let currentLevelIdx = 0;
 let isGameInProgress = false;
 let currentProgressPct = 0;
@@ -15,27 +17,34 @@ let currentMistakes = [];
 let streakCount = 0;
 let currentLibFilter = 'all';
 let devUnlockAllLevels = localStorage.getItem('pf_dev_unlock_l6') === '1';
+let reduceMotionPref = localStorage.getItem('pf_reduce_motion') || 'auto'; // 'auto' | 'on' | 'off'
 
-// 会话上下文：'free' | 'eval' | 'weakness' | 'strength' | 'challenge' | 'pk'
-let sessionCtx = { type: 'free' };
-let modalGuardUntil = 0;
+// 会话上下文：'free' | 'eval'
+let sessionCtx = { type: 'free', returnToFramework: false };
 let pendingConfirmAction = null;
-let pendingNextStepAction = null;
 let lastSettleSnapshot = null;
-let lastGeneratedPk = null;
-let pendingPkData = null;
-let quickCdTimers = [];
+let resumeGuardTimer = null;
 let secretTapCount = 0;
 let secretTapResetTimer = null;
 
-function clearQuickCountdown() {
-  quickCdTimers.forEach(id => window.clearTimeout(id));
-  quickCdTimers = [];
-  document.getElementById('quickCdOverlay')?.remove();
-  if (GameClock.hasReason('quickcd')) GameClock.resume('quickcd');
+function applyMotionPreference() {
+  const sysReduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const shouldReduce = reduceMotionPref === 'on' || (reduceMotionPref === 'auto' && sysReduce);
+  document.body.classList.toggle('reduce-motion', shouldReduce);
+}
+applyMotionPreference();
+
+function toggleReduceMotion() {
+  SoundEngine.click();
+  if (reduceMotionPref === 'auto') reduceMotionPref = 'on';
+  else if (reduceMotionPref === 'on') reduceMotionPref = 'off';
+  else reduceMotionPref = 'auto';
+  localStorage.setItem('pf_reduce_motion', reduceMotionPref);
+  applyMotionPreference();
+  syncSettingsUi();
 }
 
-function showToast(msg, ms = 2100) {
+function showToast(msg, ms = 2000) {
   const el = document.getElementById('uiToast');
   if (!el) return;
   el.textContent = msg;
@@ -43,310 +52,333 @@ function showToast(msg, ms = 2100) {
   window.setTimeout(() => el.classList.remove('show'), ms);
 }
 
-function lockModalButtons(ms = 650) {
-  modalGuardUntil = performance.now() + ms;
+function clearResumeGuard() {
+  if (resumeGuardTimer) {
+    window.clearTimeout(resumeGuardTimer);
+    resumeGuardTimer = null;
+  }
+  const guardEl = document.getElementById('boardResumeGuard');
+  if (guardEl) guardEl.classList.remove('show');
+  if (GameClock.hasReason('resumeguard')) GameClock.resume('resumeguard');
 }
-function isModalGuarded() {
-  return performance.now() < modalGuardUntil;
+
+function clearPauseMaskUi() {
+  clearResumeGuard();
+  const maskEl = document.getElementById('boardPauseMask');
+  if (maskEl) maskEl.classList.remove('show');
+  if (GameClock.hasReason('pause')) GameClock.resume('pause');
 }
 
 function showScreen(screenId) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   const el = document.getElementById(screenId);
   if (el) el.classList.add('active');
-  // 合并双层顶栏：非首页隐藏外层 top-bar，纵向有效空间提升 15%
-  const shell = document.querySelector('.phone-shell');
-  if (shell) shell.classList.toggle('in-subscreen', screenId !== 'screenHome');
+
+  const shell = document.getElementById('phoneShell');
+  if (shell) {
+    // 游戏内隐藏全局顶栏与背景浅紫装饰圆（第 5 节 & 优化 12）
+    shell.classList.toggle('in-play-mode', screenId === 'screenPlay');
+  }
   if (screenId !== 'screenPlay') {
+    FpsGuard.stop();
+    HudBridge.stopAutoSync();
+    GuideSystem.clearFloatingHint();
     SoundEngine.setDucking(false);
     SoundEngine.setScene('home');
   }
+  window.scrollTo(0, 0);
+}
+
+function onBrandTitleTap() {
+  if (document.getElementById('screenHome').classList.contains('active')) return;
+  SoundEngine.click();
+  goHome();
 }
 
 function openModalWithPause(modalId) {
   if (isGameInProgress) GameClock.pause('modal');
-  document.getElementById(modalId).classList.add('show');
+  const m = document.getElementById(modalId);
+  if (m) m.classList.add('show');
 }
 
 function closeModal(modalId) {
-  document.getElementById(modalId).classList.remove('show');
-  // 若没有任何其他遮罩层开启，恢复 modal 暂停锁
+  const m = document.getElementById(modalId);
+  if (m) m.classList.remove('show');
   const anyOpen = Array.from(document.querySelectorAll('.modal-mask.show')).length > 0;
   if (!anyOpen) GameClock.resume('modal');
 }
 
-// P0-4 切后台 / 来电中断自动硬暂停
+// 切后台 / 锁屏自动触发局内白色暂停遮罩（零额外弹窗，冻结计时器）
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
     if (isGameInProgress && document.getElementById('screenPlay').classList.contains('active')) {
-      GameClock.pause('bg');
-      document.getElementById('modalBgPause').classList.add('show');
+      triggerGamePause(true);
     }
   }
 });
 
-function resumeFromBgPause() {
-  SoundEngine.click();
-  document.getElementById('modalBgPause').classList.remove('show');
-  GameClock.resume('bg');
-  const anyOpen = Array.from(document.querySelectorAll('.modal-mask.show')).length > 0;
-  if (!anyOpen) GameClock.resume('modal');
-}
-
 // =====================================================================
-// 1. 矢量 SVG 五维星盘绘制器（支持单标签星号注记、报告态可选常模说明）
+// 1. 粘土拟态五维雷达图绘制器（第 6 节 & 优化 09 & P2 刻度）
+// - 顶点顺时针严格固定：注意力(上) -> 记忆力(右上) -> 反应力(右下) -> 抑制力(左下) -> 灵活性(左上)
+// - 三圈浅紫网格 33 / 66 / 100 + 右上角「外圈 = 100 分」说明
+// - 数据多边形 rgba(124,58,237,0.28) 填充 + #7C3AED 2.5px 描边 + r=5 实心紫圆点
+// - 未测维度顶点落在中心 (cx,cy)，标签显示「维度 未测」，绝不画成 0 分环！
 // =====================================================================
-function renderRadarSvg(mountId, snap, showNormLegend = false) {
+function renderClayRadarSvg(mountId, snap, opts = {}) {
   const mount = document.getElementById(mountId);
   if (!mount) return;
-  const uid = mountId.replace(/[^a-zA-Z0-9_-]/g, '');
-  const cx = 170, cy = 114, R = 64;
+  const compact = !!opts.compact;
+  const vbW = 320;
+  const vbH = compact ? 188 : 226;
+  const cx = 160;
+  const cy = compact ? 102 : 120;
+  const R = compact ? 58 : 70;
+
   const angles = DIMS.map((_, i) => -Math.PI / 2 + (i * 2 * Math.PI) / 5);
-  const pt = (rRatio, i) => [
-    (cx + Math.cos(angles[i]) * R * rRatio).toFixed(1),
-    (cy + Math.sin(angles[i]) * R * rRatio).toFixed(1)
+  const pt = (ratio, i) => [
+    (cx + Math.cos(angles[i]) * R * ratio).toFixed(1),
+    (cy + Math.sin(angles[i]) * R * ratio).toFixed(1)
   ];
-  const polyPts = (rRatio) => DIMS.map((_, i) => pt(rRatio, i).join(',')).join(' ');
+  const polyPts = (ratio) => DIMS.map((_, i) => pt(ratio, i).join(',')).join(' ');
 
-  const litDims = DIMS.filter(d => snap.dims[d.key].lit);
-  let bestKey = null;
-  if (litDims.length >= 2) {
-    bestKey = litDims.slice().sort((a, b) => snap.map[b.key] - snap.map[a.key])[0].key;
-  }
-
-  const pillCenters = [
-    { x: 170, y: 20, w: 104, h: 24 },
-    { x: 286, y: 90, w: 98,  h: 24 },
-    { x: 234, y: 192, w: 100, h: 24 },
-    { x: 106, y: 192, w: 100, h: 24 },
-    { x: 54,  y: 90, w: 98,  h: 24 }
-  ];
+  const ringsSvg = [1.0, 0.66, 0.33].map((r, idx) =>
+    `<polygon points="${polyPts(r)}" fill="${idx === 0 ? 'rgba(237,233,254,0.34)' : 'none'}" stroke="#EDE9FE" stroke-width="${idx === 0 ? 1.8 : 1.3}" />`
+  ).join('');
 
   const axesSvg = DIMS.map((_, i) => {
     const [ox, oy] = pt(1, i);
-    return `<line x1="${cx}" y1="${cy}" x2="${ox}" y2="${oy}" stroke="#CBD8E6" stroke-width="1.15" />`;
+    return `<line x1="${cx}" y1="${cy}" x2="${ox}" y2="${oy}" stroke="#EDE9FE" stroke-width="1.2" />`;
   }).join('');
 
-  const userPts = DIMS.map((d, i) => {
+  // P2：雷达轴 33 / 66 / 100 刻度字（9.5px muted，沿顶部主轴右侧微偏不挡点）
+  const ticksSvg = compact ? '' : [0.33, 0.66, 1.0].map((r, idx) => {
+    const val = idx === 0 ? '33' : (idx === 1 ? '66' : '100');
+    const ty = (cy - R * r + 3).toFixed(1);
+    return `<text x="${cx + 7}" y="${ty}" font-size="9.5" font-weight="800" fill="#6E6890">${val}</text>`;
+  }).join('');
+
+  // 数据多边形：已测按真实分/100（最低留 0.12 视觉可辨半径），未测严格落回圆心 (cx,cy)！
+  const dataPoints = DIMS.map((d, i) => {
     const info = snap.dims[d.key];
-    const val = info.lit ? info.score : 20;
-    const ratio = Math.max(0.18, Math.min(1, val / 100));
+    if (!info || !info.lit) return `${cx},${cy}`;
+    const ratio = Math.max(0.12, Math.min(1, info.score / 100));
     return pt(ratio, i).join(',');
   }).join(' ');
 
-  const nodes = DIMS.map((d, i) => {
+  const dotsSvg = DIMS.map((d, i) => {
     const info = snap.dims[d.key];
-    const val = info.lit ? info.score : 20;
-    const [nx, ny] = pt(Math.max(0.18, Math.min(1, val / 100)), i);
-    if (!info.lit) {
-      return `<circle cx="${nx}" cy="${ny}" r="4" fill="#FFF" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="2 1.5" />`;
+    if (!info || !info.lit) {
+      return `<circle cx="${cx}" cy="${cy}" r="3.5" fill="#EDE9FE" stroke="#6E6890" stroke-width="1.2" />`;
     }
-    const isBest = d.key === bestKey;
-    return `<g>
-      <circle cx="${nx}" cy="${ny}" r="${isBest ? 8 : 6.5}" fill="${d.color}" opacity="0.22" />
-      <circle cx="${nx}" cy="${ny}" r="${isBest ? 4.6 : 4}" fill="${d.color}" stroke="#FFFFFF" stroke-width="1.8" />
-    </g>`;
+    const ratio = Math.max(0.12, Math.min(1, info.score / 100));
+    const [nx, ny] = pt(ratio, i);
+    return `<circle cx="${nx}" cy="${ny}" r="5" fill="#7C3AED" stroke="#FFFFFF" stroke-width="1.8" />`;
   }).join('');
 
-  const centerBadge = snap.litCount > 0
-    ? `<circle cx="${cx}" cy="${cy}" r="14" fill="#FFFFFF" stroke="#228BE6" stroke-width="1.6" />
-       <text x="${cx}" y="${cy + 4}" text-anchor="middle" fill="#1A365D" font-size="11.5" font-weight="900">${snap.avgScore}</text>`
-    : '';
+  // 五维标签坐标：距顶点 ≥10px、距 SVG 边缘 ≥12px（优化 09：字号 12.5、字重 800、#4A148C 不贴边）
+  const labelPos = compact
+    ? [
+        { x: 160, y: 28, anchor: 'middle' },
+        { x: 228, y: 82, anchor: 'start' },
+        { x: 204, y: 170, anchor: 'middle' },
+        { x: 116, y: 170, anchor: 'middle' },
+        { x: 92,  y: 82, anchor: 'end' }
+      ]
+    : [
+        { x: 160, y: 34, anchor: 'middle' },
+        { x: 238, y: 96, anchor: 'start' },
+        { x: 210, y: 204, anchor: 'middle' },
+        { x: 110, y: 204, anchor: 'middle' },
+        { x: 82,  y: 96, anchor: 'end' }
+      ];
 
-  const pillsSvg = DIMS.map((d, i) => {
-    const c = pillCenters[i];
+  const labelsSvg = DIMS.map((d, i) => {
     const info = snap.dims[d.key];
-    const x0 = (c.x - c.w / 2).toFixed(1);
-    const y0 = (c.y - c.h / 2).toFixed(1);
-    const scoreTxt = info.lit ? `${info.score}${info.singleTagOnly ? '*' : ''}` : '待亮';
-    const scoreCol = info.lit ? d.color : '#64748B';
-    return `<g>
-      <rect x="${x0}" y="${y0}" width="${c.w}" height="${c.h}" rx="12" fill="${info.lit ? '#FFFFFF' : '#F8FAFC'}" stroke="${info.lit ? d.color : '#CBD5E1'}" stroke-width="${info.lit ? 1.5 : 1.1}" ${info.lit ? '' : 'stroke-dasharray="3 2"'} />
-      <text x="${c.x}" y="${c.y + 4.2}" text-anchor="middle" font-size="11" font-weight="900" fill="#1A365D">${d.icon}${d.short} <tspan fill="${scoreCol}">${scoreTxt}</tspan></text>
-    </g>`;
+    const lp = labelPos[i];
+    const stateStr = (info && info.lit) ? `${info.score}` : '未测';
+    const valFill = (info && info.lit) ? '#7C3AED' : '#6E6890';
+    return `<text x="${lp.x}" y="${lp.y}" text-anchor="${lp.anchor}" font-size="12.5" font-weight="800" fill="#4A148C">${d.label} <tspan fill="${valFill}" font-weight="900">${stateStr}</tspan></text>`;
   }).join('');
-
-  const legendH = showNormLegend ? 228 : 212;
-  const normLegendSvg = showNormLegend
-    ? `<text x="170" y="221" text-anchor="middle" font-size="9.5" font-weight="800" fill="#475569">--- 虚线环为 65 分常模参考 · 带 * 维度仅测过 1 个标签 ---</text>`
-    : '';
 
   mount.innerHTML = `
-    <svg class="star-svg-el" viewBox="0 0 340 ${legendH}" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="poly_${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#228BE6" stop-opacity="0.45" />
-          <stop offset="52%" stop-color="#12B886" stop-opacity="0.34" />
-          <stop offset="100%" stop-color="#7950F2" stop-opacity="0.40" />
-        </linearGradient>
-      </defs>
-      <polygon points="${polyPts(1)}" fill="#F4F9FF" stroke="#B8CCE0" stroke-width="1.4" />
-      <polygon points="${polyPts(0.65)}" fill="none" stroke="#5A8DEE" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.8" />
-      <polygon points="${polyPts(0.35)}" fill="none" stroke="#D5E2EF" stroke-width="1" />
-      ${axesSvg}
-      <polygon points="${userPts}" fill="url(#poly_${uid})" stroke="#1971C2" stroke-width="2.3" stroke-linejoin="round" />
-      ${nodes}
-      ${centerBadge}
-      ${pillsSvg}
-      ${normLegendSvg}
+    <svg viewBox="0 0 ${vbW} ${vbH}" width="100%" style="display:block;overflow:visible" xmlns="http://www.w3.org/2000/svg">
+      <text x="${vbW - 10}" y="15" text-anchor="end" font-size="11" font-weight="800" fill="#6E6890">外圈 = 100 分</text>
+      <g class="radar-poly-anim" style="transform-origin:${cx}px ${cy}px">
+        ${ringsSvg}
+        ${axesSvg}
+        ${ticksSvg}
+        <polygon points="${dataPoints}" fill="rgba(124, 58, 237, 0.28)" stroke="#7C3AED" stroke-width="2.5" stroke-linejoin="round" />
+        ${dotsSvg}
+      </g>
+      ${labelsSvg}
     </svg>
   `;
 }
 
 // =====================================================================
-// 2. 双态主页渲染（PDF 第 6-7 页：新用户态 vs 已测态）
+// 2. 分段进度条渲染辅助（测评模式专用 5 段胶囊条）
 // =====================================================================
-function getSortedLitDims(snap) {
-  return DIMS
-    .filter(d => snap.dims[d.key].lit)
-    .map(d => ({ key: d.key, label: d.label, score: snap.map[d.key], singleTagOnly: snap.dims[d.key].singleTagOnly }))
-    .sort((a, b) => a.score - b.score); // 升序：最弱在前，最强在后
+function renderEvalSegBarsInto(barsElId, textElId, currentStepIdx, labelText, markCurrentDone = false) {
+  const barsEl = document.getElementById(barsElId);
+  const txtEl = document.getElementById(textElId);
+  if (barsEl) {
+    const plan = (save.eval && Array.isArray(save.eval.plan)) ? save.eval.plan : FIXED_EVAL_LINEUP;
+    barsEl.innerHTML = plan.map((st, idx) => {
+      let cls = 'eval-seg-item';
+      if (st.done || (markCurrentDone && idx === currentStepIdx)) cls += ' done';
+      else if (idx === currentStepIdx) cls += ' current';
+      return `<span class="${cls}"></span>`;
+    }).join('');
+  }
+  if (txtEl) txtEl.textContent = labelText;
 }
 
+// =====================================================================
+// 3. 首页渲染（第 4 节：紫色测评卡三态 + 五颗维度糖三态 + 预告条/雷达缩略卡 + 双入口大卡）
+// =====================================================================
 function renderHome() {
   refreshDailyRollover();
   const snap = getRadarSnapshot();
-  const rank = getRankState();
 
-  // 顶栏左侧状态，右侧仅留「设置」
-  const rankDot = document.getElementById('uiRankDot');
-  const rankTxt = document.getElementById('uiRankText');
-  if (snap.litCount === 0) {
-    rankDot.style.background = '#FFC53D';
-    rankTxt.textContent = '五维脑力训练';
-  } else if (!snap.full) {
-    rankDot.style.background = '#38BDF8';
-    rankTxt.textContent = `已点亮 ${snap.litCount}/5 维 · 已测平均 ${snap.avgScore}分`;
+  const plan = (save.eval && Array.isArray(save.eval.plan)) ? save.eval.plan : buildFixedEvalPlan();
+  const doneInPlan = plan.filter(s => s.done).length;
+  const isMidEval = !!(save.eval && save.eval.active && doneInPlan > 0 && doneInPlan < 5);
+  const currentEvalStep = isMidEval ? plan.find(s => !s.done) : null;
+
+  // 1) 顶部紫色测评主卡（未测大卡 / 中途断点续测卡 / 已测压缩横卡）
+  const evalCard = document.getElementById('homeEvalCard');
+  if (isMidEval) {
+    evalCard.className = 'hero-purple-card';
+    const nextDimLabel = currentEvalStep ? DIM_MAP[currentEvalStep.dim].label : '下一维';
+    evalCard.innerHTML = `
+      <div class="hero-kicker">五维能力测评 · 进度已保存</div>
+      <h1 class="hero-main-heading">已完成 ${doneInPlan}/5 维<br/>接着测「${nextDimLabel}」</h1>
+      <div class="hero-sub-copy">已测维度分数已点亮保留，随时继续完成剩余 ${5 - doneInPlan} 局。</div>
+      <button class="btn-cta-main" id="btnHomeMainEval" onclick="startOrResumeEval(false)">继续测评（已完成 ${doneInPlan}/5）→</button>
+    `;
+  } else if (snap.litCount === 0) {
+    // 第 4 节逐字标准文案
+    evalCard.className = 'hero-purple-card';
+    evalCard.innerHTML = `
+      <div class="hero-kicker">五维能力测评</div>
+      <h1 class="hero-main-heading">测测你的大脑<br/>哪项最强？</h1>
+      <div class="hero-sub-copy">5 局小游戏 · 约 2 分半，测完告诉你哪项强、哪项弱。</div>
+      <button class="btn-cta-main" id="btnHomeMainEval" onclick="startOrResumeEval(true)">开始测评 →</button>
+    `;
   } else {
-    rankDot.style.background = rank.tier.color;
-    rankTxt.textContent = `${rank.tier.icon} ${rank.tier.name} · 五维综合 ${snap.avgScore}分`;
+    // 已测变体：紫卡压成横卡（高约 116-120px），左「最近总分 XX」，右次级按钮「再测一次」
+    evalCard.className = 'hero-purple-card compact-measured';
+    const scoreCaption = snap.full ? '最近总分' : `已测均分（${snap.litCount}/5 维）`;
+    const btnText = snap.full ? '再测一次' : '测完五维';
+    const forceRestart = snap.full;
+    evalCard.innerHTML = `
+      <div class="measured-score-block">
+        <span class="measured-score-label">${scoreCaption}</span>
+        <div><span class="measured-score-num">${snap.avgScore}</span><span style="font-size:14px;font-weight:800;color:#FFFFFF;margin-left:4px">分</span></div>
+      </div>
+      <button class="measured-retest-btn" id="btnHomeMainEval" onclick="startOrResumeEval(${forceRestart})">${btnText}</button>
+    `;
   }
 
-  const newbieBox = document.getElementById('homeNewbieView');
-  const measuredBox = document.getElementById('homeMeasuredView');
-
-  // 状态 A：新用户态（0 维点亮）——首屏可见模块不超过 3 个，无空雷达、无 0 打卡、无死锁卡、无 65 分常模字样
-  if (snap.litCount === 0) {
-    newbieBox.style.display = 'flex';
-    measuredBox.style.display = 'none';
-    document.getElementById('newbieColCount').textContent = `📖 图鉴画册 (${save.tujianCollection.length}/100)`;
-    return;
+  // 2) 五个维度标题右注 & 五颗维度糖（注意力 / 记忆力 / 反应力 / 抑制力 / 灵活性 固定顺序）
+  const subLbl = document.getElementById('homeDimSubLabel');
+  if (subLbl) {
+    subLbl.textContent = snap.litCount === 0
+      ? '测完逐个出分'
+      : (snap.full ? '五维已出分 · 点卡片去练' : `已出分 ${snap.litCount}/5 · 测完逐个出分`);
   }
 
-  // 状态 B：已测态（至少点亮 1 维）——雷达当主角
-  newbieBox.style.display = 'none';
-  measuredBox.style.display = 'flex';
-
-  // 1) 雷达顶栏：未测满 5 维严格显示「已测平均 · 还差 X 维」，测满才显示「五维综合」
-  const avgPill = document.getElementById('homeAvgPill');
-  avgPill.textContent = snap.full
-    ? `✨ 五维综合 ${snap.avgScore} 分`
-    : `✨ 已测平均 ${snap.avgScore} 分 · 还差 ${snap.remainCount} 维`;
-
-  renderRadarSvg('homeRadarMount', snap, false);
-
-  const sorted = getSortedLitDims(snap);
-  const conclEl = document.getElementById('homeConclusion');
-  if (sorted.length >= 2) {
-    const worst = sorted[0];
-    const best = sorted[sorted.length - 1];
-    const singleNote = sorted.some(x => x.singleTagOnly) ? ' <span style="font-size:11px;color:#526273;font-weight:700">(*含仅测1标签维度)</span>' : '';
-    conclEl.innerHTML = `🌟 最强：<b>${best.label} ${best.score}分</b> ｜ 🎯 最弱：<b>${worst.label} ${worst.score}分</b>${singleNote}`;
-  } else {
-    const only = sorted[0];
-    conclEl.innerHTML = `已点亮 <b>${only.label} ${only.score}分</b>${only.singleTagOnly ? '（该维度仅测过 1 个标签）' : ''} · 再测 1 维解锁强弱对比`;
-  }
-
-  // 2) 未测满 5 维时保留断点续测次级条
-  const resumeBar = document.getElementById('homeResumeEvalBar');
-  if (!snap.full) {
-    resumeBar.style.display = 'flex';
-    document.getElementById('homeResumeEvalText').textContent = `继续点亮星盘（剩 ${snap.remainCount} 项）`;
-  } else {
-    resumeBar.style.display = 'none';
-  }
-
-  // 3) 今天先练这一款：按最弱维度单推 1 个框架（一屏只推一款，不给列表）
-  const worstDim = sorted[0];
-  const recFw = FRAMEWORKS.find(fw => fw.homeDim === worstDim.key) || FRAMEWORKS[0];
-  document.getElementById('recKicker').textContent = `🎯 今天先练这一款 · 针对最弱项「${worstDim.label}」`;
-  document.getElementById('recFwName').textContent = `${recFw.icon} ${recFw.name}`;
-  document.getElementById('recFwDesc').textContent = recFw.desc;
-  document.getElementById('recGoBtn').onclick = () => openFrameworkScreen(recFw.id);
-
-  // 4) 今日训练 X/3 · 累计打卡 X 天：有真实非零数字才展示
-  const realStatsEl = document.getElementById('homeRealStatsLine');
-  const days = (save.daily.checkinDates || []).length;
-  if (save.daily.playedCount > 0 || days > 0) {
-    realStatsEl.style.display = 'block';
-    realStatsEl.textContent = `今日训练 ${save.daily.playedCount}/3 局 · 累计打卡 ${days} 天`;
-  } else {
-    realStatsEl.style.display = 'none';
-  }
-
-  // 5) 补短 / 扬长：未满 2 维只展示一行状态条，满 2 维才展开成两张活卡
-  const stripEl = document.getElementById('homeTrackLockedStrip');
-  const dualEl = document.getElementById('homeTrackDualRow');
-  if (snap.litCount < 2) {
-    stripEl.style.display = 'block';
-    dualEl.style.display = 'none';
-  } else {
-    stripEl.style.display = 'none';
-    dualEl.style.display = 'grid';
-    const worst = sorted[0], best = sorted[sorted.length - 1];
-    document.getElementById('dimWeakness').textContent = `${worst.label} · ${worst.score}分`;
-    document.getElementById('pillWeakness').textContent = save.daily.weaknessDone ? '✓ 已练' : '去练3局 ›';
-    document.getElementById('dimStrength').textContent = `${best.label} · ${best.score}分`;
-    document.getElementById('pillStrength').textContent = save.daily.strengthDone ? '✓ 已练' : '冲高档 ›';
-  }
-
-  // 6) 二级折叠区：挑战包（没有五维综合分之前隐藏门槛数字！）+ 游戏库 + 图鉴册
-  document.getElementById('homeFoldLibTitle').textContent = `🎲 全部游戏库（14 框架） & 图鉴 (${save.tujianCollection.length}/100)`;
-  renderChallengeTierBtns('homeChallengeTiers', snap);
-  renderFrameworkGridInto('homeLibMount');
-}
-
-function renderChallengeTierBtns(mountId, snap) {
-  const box = document.getElementById(mountId);
-  if (!box) return;
-  box.innerHTML = '';
-  CHALLENGE_PACK_TIERS.forEach(t => {
-    const unlocked = t.reqScore === 0 || (snap.full && snap.avgScore >= t.reqScore);
-    const btn = document.createElement('button');
-    btn.className = 'ch-btn' + (unlocked ? '' : ' locked');
-    // PDF 第 7 页规则：连闯的分数门槛在用户有综合分之前不展示数字！
-    const subLabel = unlocked
-      ? '开闯'
-      : (snap.full ? `需${t.reqScore}分` : '测满解锁');
-    btn.innerHTML = `<span>${t.count}关</span><small>${subLabel}</small>`;
-    btn.onclick = () => {
-      SoundEngine.click();
-      if (!unlocked) {
-        showToast(snap.full ? `五维综合达到 ${t.reqScore} 分即可开启 ${t.count} 关挑战` : '先测满 5 个维度获得五维综合分后开启');
-        return;
+  const candiesBox = document.getElementById('homeDimCandies');
+  if (candiesBox) {
+    candiesBox.innerHTML = DIMS.map(d => {
+      const info = snap.dims[d.key];
+      const isCurrent = isMidEval && currentEvalStep && currentEvalStep.dim === d.key;
+      let cls = 'dim-candy';
+      let styleStr = `background:${d.tint};`;
+      let stateTxt = '未测';
+      if (info.lit) {
+        cls += ' is-lit';
+        styleStr = `background:#FFFFFF;border-color:${d.border};`;
+        stateTxt = `${info.score} 分`;
+      } else if (isCurrent) {
+        cls += ' is-current';
+        styleStr = `background:#FFFFFF;border-color:${d.border};`;
+        stateTxt = '待续测';
       }
-      startChallengePack(t.count);
-    };
-    box.appendChild(btn);
-  });
-}
+      return `
+        <div class="${cls}" style="${styleStr};cursor:pointer" onclick="openLibraryScreen('${d.key}')" role="button" tabindex="0">
+          <span class="dim-candy-dot" style="background:${d.color}"></span>
+          <span class="dim-candy-name">${d.label}</span>
+          <span class="dim-candy-state">${stateTxt}</span>
+        </div>
+      `;
+    }).join('');
+  }
 
-function toggleFold(bodyId, arrowId) {
-  SoundEngine.click();
-  const body = document.getElementById(bodyId);
-  const open = body.classList.toggle('open');
-  const arr = document.getElementById(arrowId);
-  if (arr) arr.textContent = open ? '收起 ▴' : '展开 ▾';
+  // 3) 未测预告条 vs 已测五维雷达缩略卡（P0：未测态绝不显示空雷达图！）
+  const previewStrip = document.getElementById('homeRadarPreviewStrip');
+  const radarCard = document.getElementById('homeRadarCard');
+  if (snap.litCount === 0) {
+    previewStrip.style.display = 'flex';
+    radarCard.style.display = 'none';
+  } else {
+    previewStrip.style.display = 'none';
+    radarCard.style.display = 'flex';
+    renderClayRadarSvg('homeRadarSvgMount', snap, { compact: true });
+  }
+
+  // 4) 图鉴画册收集进度
+  const colProg = document.getElementById('homeColProgress');
+  if (colProg) colProg.textContent = `已收集 ${save.tujianCollection.length} / 100`;
 }
 
 // =====================================================================
-// 3. 游戏库二级页 & 框架卡片组（P1-2 自动换行六维筛选条 + 点亮分数严格同源）
+// 4. 五维能力测评直通车（第 8 节 & P0：零确认弹窗，点击直接进入第 1 维游戏！）
+// =====================================================================
+function startOrResumeEval(forceNew = false) {
+  SoundEngine.unlock();
+  SoundEngine.click();
+
+  const snap = getRadarSnapshot();
+  if (forceNew) {
+    save.eval.plan = buildFixedEvalPlan();
+    save.eval.active = true;
+  } else if (!save.eval.active) {
+    const newPlan = buildFixedEvalPlan();
+    if (snap.litCount > 0 && snap.litCount < 5) {
+      newPlan.forEach(st => {
+        if (snap.dims[st.dim].lit) {
+          st.done = true;
+          st.score = snap.dims[st.dim].score;
+        }
+      });
+    }
+    save.eval.plan = newPlan;
+    save.eval.active = true;
+  }
+
+  let nextIdx = save.eval.plan.findIndex(s => !s.done);
+  if (nextIdx === -1) {
+    save.eval.plan = buildFixedEvalPlan();
+    nextIdx = 0;
+  }
+  save.eval.active = true;
+  persistSave();
+
+  sessionCtx = { type: 'eval', stepIdx: nextIdx };
+  const st = save.eval.plan[nextIdx];
+  launchTagGame(st.tagKey, st.levelIdx);
+}
+
+// =====================================================================
+// 5. 二级页：自由选关游戏库 & 玩法选档页（点开始游戏直接开局，零确认弹窗）
 // =====================================================================
 function openLibraryScreen(filterKey = 'all') {
   SoundEngine.click();
   currentLibFilter = filterKey;
   renderFrameworkGridInto('pageLibMount');
-  document.getElementById('libColBtn').textContent = `📖 我的 100 卡图鉴（已点亮 ${save.tujianCollection.length}/100）`;
+  const colPill = document.getElementById('libColPill');
+  if (colPill) colPill.textContent = `画册 ${save.tujianCollection.length}/100`;
   showScreen('screenLibrary');
 }
 
@@ -356,12 +388,11 @@ function renderFrameworkGridInto(mountId) {
   mount.innerHTML = '';
   const snap = getRadarSnapshot();
 
-  // P1-2：自动换行筛选条，全部、速度、注意、抑制、记忆、灵活 六项一至两行完整显示
   const bar = document.createElement('div');
   bar.className = 'lib-filter-bar';
   const tabs = [
     { key: 'all', text: `全部 (${FRAMEWORKS.length})` },
-    ...DIMS.map(d => ({ key: d.key, text: `${d.icon}${d.short}` }))
+    ...DIMS.map(d => ({ key: d.key, text: d.label }))
   ];
   tabs.forEach(tb => {
     const b = document.createElement('button');
@@ -378,18 +409,26 @@ function renderFrameworkGridInto(mountId) {
 
   const dimsToShow = currentLibFilter === 'all' ? DIMS : DIMS.filter(d => d.key === currentLibFilter);
   dimsToShow.forEach(dim => {
-    // 若筛选单维度：同时展示主场在该维度的框架 + 含有归属该维度跨界标签的框架！
     const fws = currentLibFilter === 'all'
       ? FRAMEWORKS.filter(fw => fw.homeDim === dim.key)
       : FRAMEWORKS.filter(fw => fw.homeDim === dim.key || fw.tags.some(t => t.dim === dim.key));
 
     const dInfo = snap.dims[dim.key];
-    const scoreBadge = dInfo.lit
-      ? `${dInfo.score} 分${dInfo.singleTagOnly ? '（仅测1个标签）' : ''}`
-      : '待点亮';
+    const scoreBadge = dInfo.lit ? `${dInfo.score} 分` : '未测';
 
     const sec = document.createElement('div');
-    sec.innerHTML = `<div class="dim-group-title"><span>${dim.icon} ${dim.label}（${fws.length} 框架）</span><span>${scoreBadge}</span></div>`;
+    sec.style.display = 'flex';
+    sec.style.flexDirection = 'column';
+    sec.style.gap = '8px';
+    sec.innerHTML = `
+      <div class="dim-group-title">
+        <span style="display:inline-flex;align-items:center;gap:6px">
+          <i style="width:10px;height:10px;border-radius:50%;background:${dim.color};display:inline-block"></i>
+          ${dim.label}（${fws.length} 款）
+        </span>
+        <span style="color:var(--muted);font-size:12px">${scoreBadge}</span>
+      </div>
+    `;
 
     const grid = document.createElement('div');
     grid.className = 'card-grid';
@@ -401,8 +440,8 @@ function renderFrameworkGridInto(mountId) {
       const tagChips = visibleTags.map(t => {
         const tk = `${fw.id}:${t.tagId}`;
         const rec = save.tags[tk];
-        const hasBest = rec && rec.bestLabel;
-        return `<span class="fw-mini-tag">${t.name}${hasBest ? ' ✓' : ''}</span>`;
+        const hasBest = rec && typeof rec.latestScore === 'number';
+        return `<span class="fw-mini-tag">${t.name}${hasBest ? ` ${rec.latestScore}分` : ''}</span>`;
       }).join('') + (extraTagCount > 0 ? `<span class="fw-mini-tag">+${extraTagCount}</span>` : '');
 
       card.innerHTML = `
@@ -423,9 +462,6 @@ function renderFrameworkGridInto(mountId) {
   });
 }
 
-// =====================================================================
-// 4. 框架详情页（PDF 第 10 页：点框架先进入框架页，顶部切标签，独立最佳与独立 L1~L6 进度）
-// =====================================================================
 function openFrameworkScreen(fwId, preferredTagId = null) {
   SoundEngine.click();
   const fw = FW_MAP[fwId] || FRAMEWORKS[0];
@@ -448,7 +484,6 @@ function renderFrameworkScreen() {
   document.getElementById('fwHeaderTitle').textContent = `${fw.icon} ${fw.name}`;
   document.getElementById('fwDescLine').textContent = fw.desc;
 
-  // 顶部标签切换栏（多标签并排展示；单标签玩法自动收起冗余标签栏，界面一步到位！）
   const tabsBox = document.getElementById('fwTagTabs');
   if (fw.tags.length <= 1) {
     tabsBox.style.display = 'none';
@@ -461,17 +496,17 @@ function renderFrameworkScreen() {
       const active = tk === currentTagKey;
       return `<button class="tag-tab-btn ${active ? 'active' : ''}" onclick="switchFrameworkTag('${tk}')">
         <div>${t.name}</div>
-        <div style="font-size:10px;font-weight:700;opacity:0.86;margin-top:2px">${r.bestLabel ? r.bestLabel : '未挑战'}</div>
+        <div style="font-size:10.5px;font-weight:700;opacity:0.88;margin-top:2px">${r.latestScore !== null ? r.latestScore + ' 分' : '未测'}</div>
       </button>`;
     }).join('');
   }
 
   const dimObj = DIM_MAP[tag.dim];
-  document.getElementById('fwTagGoal').textContent = `🎯 ${tag.goalText}`;
+  document.getElementById('fwTagGoal').innerHTML = `${tag.ruleMainHtml || tag.goalText}`;
   document.getElementById('fwTagMeta').innerHTML = `
     <div class="prep-stat-cell">
       <div class="prep-stat-lbl">归属维度</div>
-      <div class="prep-stat-val" style="color:${dimObj.color}">${dimObj.icon} ${dimObj.short}</div>
+      <div class="prep-stat-val" style="color:${dimObj.color}">${dimObj.label}</div>
     </div>
     <div class="prep-stat-cell">
       <div class="prep-stat-lbl">最佳纪录</div>
@@ -479,39 +514,30 @@ function renderFrameworkScreen() {
     </div>
     <div class="prep-stat-cell">
       <div class="prep-stat-lbl">近期得分</div>
-      <div class="prep-stat-val" style="color:#059669">${rec.latestScore !== null ? rec.latestScore + ' 分' : '未测'}</div>
+      <div class="prep-stat-val" style="color:var(--primary)">${rec.latestScore !== null ? rec.latestScore + ' 分' : '未测'}</div>
     </div>
   `;
 
-  // L1 ~ L6 等级进度（按标签独立记录）
   const lvlGrid = document.getElementById('fwLevelGrid');
   lvlGrid.innerHTML = tag.levels.map((lbl, idx) => {
     const unlocked = idx <= maxUnlocked;
     const active = idx === currentLevelIdx;
     return `<button class="lvl-btn ${active ? 'active' : ''} ${unlocked ? '' : 'locked'}" onclick="selectFrameworkLevel(${idx})">
       <span>${lbl.split(' ')[0]}</span>
-      <small>${unlocked ? (lbl.split(' ').slice(1).join('') || '可挑战') : '🔒通关前档'}</small>
+      <small>${unlocked ? (lbl.split(' ').slice(1).join('') || '可挑战') : '通关前档解锁'}</small>
     </button>`;
   }).join('');
 
-  // 图鉴问答专属：展示 100 卡图鉴收集册按钮
   const extraBox = document.getElementById('fwExtraActionBox');
   if (fw.id === 'tujian_quiz') {
     extraBox.style.display = 'block';
-    extraBox.innerHTML = `<button class="btn btn-secondary" style="width:100%;padding:10px" onclick="openCollectionModal('全部')">📖 查看我的 100 卡图鉴（已点亮 ${save.tujianCollection.length}/100）</button>`;
+    extraBox.innerHTML = `<button class="btn-secondary-clay" onclick="openCollectionModal('全部')">查看图鉴画册（已收集 ${save.tujianCollection.length}/100）</button>`;
   } else {
     extraBox.style.display = 'none';
     extraBox.innerHTML = '';
   }
 
-  document.getElementById('fwStartBtn').textContent = `开始训练（${tag.levels[currentLevelIdx]}）→`;
-}
-
-function showTagRuleToast() {
-  const tag = TAG_MAP[currentTagKey];
-  if (!tag) return;
-  SoundEngine.click();
-  showToast(`难度系数 ×${tag.coef.toFixed(2)} · ${tag.demoDesc}`, 2800);
+  document.getElementById('fwStartBtn').textContent = `开始游戏（${tag.levels[currentLevelIdx]}）→`;
 }
 
 function switchFrameworkTag(tk) {
@@ -527,7 +553,7 @@ function selectFrameworkLevel(idx) {
   const rec = ensureTagSave(currentTagKey);
   const maxUnlocked = devUnlockAllLevels ? 5 : (rec.unlockedLvl || 0);
   if (idx > maxUnlocked) {
-    showToast(`先在 L${maxUnlocked + 1} 取得 C 级(55分)及以上即可解锁下一档（也可在右上角设置里全开测试）`);
+    showToast(`先在 L${maxUnlocked + 1} 取得 55 分及以上即可解锁下一档`);
     return;
   }
   currentLevelIdx = idx;
@@ -537,177 +563,180 @@ function selectFrameworkLevel(idx) {
 }
 
 function startFromFrameworkPage() {
+  SoundEngine.unlock();
   SoundEngine.click();
   sessionCtx = { type: 'free', returnToFramework: true };
   launchTagGame(currentTagKey, currentLevelIdx);
 }
 
 // =====================================================================
-// 5. 统一对局启动器（自动拦截首次三步引导，右上角常驻问号重看）
+// 6. 游戏内统一启动器（第 5 & 8 节：直接开局，零开局弹窗，规则常驻顶区）
 // =====================================================================
 function launchTagGame(tagKey, levelIdx = 0, explicitSeed = null) {
-  clearQuickCountdown();
+  clearPauseMaskUi();
   GameClock.clearAll();
+  SoundEngine.unlock();
   SoundEngine.setDucking(false);
+
   isGameInProgress = false;
   currentProgressPct = 0;
   currentMistakes = [];
   streakCount = 0;
 
-  const meta = TAG_MAP[tagKey];
+  const meta = TAG_MAP[tagKey] || TAG_MAP['bubble_pop:main'];
   currentFrameworkId = meta.frameworkId;
-  currentTagKey = tagKey;
+  currentTagKey = meta.tagKey;
   currentLevelIdx = Math.max(0, Math.min(5, levelIdx));
   currentStageSeed = explicitSeed !== null
     ? (explicitSeed >>> 0)
     : ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
 
-  // 动态切换场景化 BGM（警察抓小偷等追逃动作用轻快马林巴律动；静态看图/数字记忆用空灵呼吸音垫）
+  // 场景化 BGM
   const calmSet = new Set(['tujian_quiz', 'reverse_span', 'card_match']);
-  const isCalm = calmSet.has(meta.frameworkId) || tagKey === 'memory_grid:instant';
+  const isCalm = calmSet.has(meta.frameworkId) || meta.tagKey === 'memory_grid:instant';
   SoundEngine.setScene(isCalm ? 'calm' : 'fast');
 
-  document.getElementById('playTitle').textContent = meta.fullTitle;
-  const subEl = document.getElementById('playModeSub');
-  const banner = document.getElementById('packBanner');
-  const isPack = sessionCtx.type !== 'free';
-  document.getElementById('btnRestart').style.visibility = isPack ? 'hidden' : 'visible';
+  // 1) 顶栏中段：短名 · 维度名（总长 ≤ 8~9 字，优化 14）
+  const dimObj = DIM_MAP[meta.dim];
+  const shortTitle = meta.shortTitle || meta.name;
+  document.getElementById('playTitlePill').textContent = `${shortTitle} · ${dimObj.label}`;
 
+  // 2) 测评模式专属 5 段进度条（自由选关隐藏）
+  const evalSegWrap = document.getElementById('playEvalSegWrap');
   if (sessionCtx.type === 'eval') {
-    const plan = save.eval.plan;
-    const st = plan[sessionCtx.stepIdx];
-    subEl.textContent = `五维测评 · 第 ${sessionCtx.stepIdx + 1}/5 局（${DIM_MAP[st.dim].label}）`;
-    banner.classList.add('show');
-    document.getElementById('packStepText').textContent = `测评进度：${sessionCtx.stepIdx + 1} / 5`;
-    document.getElementById('packMetaText').textContent = '退出不丢已完成成绩';
-  } else if (sessionCtx.type === 'weakness' || sessionCtx.type === 'strength') {
-    subEl.textContent = sessionCtx.title;
-    banner.classList.add('show');
-    document.getElementById('packStepText').textContent = `${sessionCtx.title}：${sessionCtx.index + 1} / ${sessionCtx.items.length}`;
-    document.getElementById('packMetaText').textContent = meta.levels[currentLevelIdx];
-  } else if (sessionCtx.type === 'challenge') {
-    subEl.textContent = sessionCtx.title;
-    banner.classList.add('show');
-    document.getElementById('packStepText').textContent = `连闯：第 ${sessionCtx.index + 1} / ${sessionCtx.items.length} 关`;
-    document.getElementById('packMetaText').textContent = `${'❤️'.repeat(sessionCtx.lives)}${'🖤'.repeat(3 - sessionCtx.lives)} · C级过关`;
-  } else if (sessionCtx.type === 'pk') {
-    subEl.textContent = `⚔️ 好友同题 PK · ${sessionCtx.pkData.shortId}`;
-    banner.classList.add('show');
-    document.getElementById('packStepText').textContent = `PK进度：${sessionCtx.index + 1} / ${sessionCtx.items.length}`;
-    document.getElementById('packMetaText').textContent = '同一种子同套题';
+    evalSegWrap.classList.add('show');
+    renderEvalSegBarsInto(
+      'playEvalSegBars',
+      'playEvalSegText',
+      sessionCtx.stepIdx,
+      `第 ${sessionCtx.stepIdx + 1}/5 维 · ${dimObj.label}`,
+      false
+    );
   } else {
-    subEl.textContent = `${meta.levels[currentLevelIdx]} · 归属${DIM_MAP[meta.dim].label}`;
-    banner.classList.remove('show');
+    evalSegWrap.classList.remove('show');
   }
 
+  // 3) 常驻规则主副行（优化 05 & 06：色彩形状双重冗余 + 安全感在前）
+  document.getElementById('playRuleMain').innerHTML = meta.ruleMainHtml || meta.goalText;
+  document.getElementById('playRuleSub').textContent = meta.ruleSubText || '稳住节奏，点错不扣已得分';
+
+  // 4) 切换到游戏页并挂载棋盘（零开局弹窗、零全屏倒计时遮挡！）
   showScreen('screenPlay');
+  FpsGuard.startForGame();
+  HudBridge.startAutoSync(meta.frameworkId === 'bubble_pop');
+
   const stage = document.getElementById('playStage');
   stage.innerHTML = '';
 
-  const startActualBoard = () => {
-    Tracker.track('game_start', { tagKey, levelIdx: currentLevelIdx, ctx: sessionCtx.type });
-    const [fwId, tId] = tagKey.split(':');
-    if (fwId === 'disc_tap') runDiscTap(stage, tId, currentLevelIdx);
-    else if (fwId === 'binary_judge') runBinaryJudge(stage, tId, currentLevelIdx);
-    else if (fwId === 'quick_sort') runQuickSort(stage, currentLevelIdx);
-    else if (fwId === 'find_diff') runFindDiff(stage, tId, currentLevelIdx);
-    else if (fwId === 'shell_game') runShellGame(stage, currentLevelIdx);
-    else if (fwId === 'symbol_scan') runSymbolScan(stage, currentLevelIdx);
-    else if (fwId === 'pin_needle') runPinNeedle(stage, currentLevelIdx);
-    else if (fwId === 'reverse_cmd') runReverseCmd(stage, currentLevelIdx);
-    else if (fwId === 'memory_grid') runMemoryGrid(stage, tId, currentLevelIdx);
-    else if (fwId === 'reverse_span') runReverseSpan(stage, currentLevelIdx);
-    else if (fwId === 'card_match') runCardMatch(stage, currentLevelIdx);
-    else if (fwId === 'tujian_quiz') runTujianQuiz(stage, tId, currentLevelIdx);
-    else if (fwId === 'seq_grid') runSeqGrid(stage, tId, currentLevelIdx);
-    else if (fwId === 'rule_shift') runRuleShift(stage, currentLevelIdx);
-  };
+  Tracker.track('game_start', { tagKey: meta.tagKey, levelIdx: currentLevelIdx, ctx: sessionCtx.type });
+  const [fwId, tId] = meta.tagKey.split(':');
+  if (fwId === 'bubble_pop') runBubblePop(stage, currentLevelIdx);
+  else if (fwId === 'disc_tap') runDiscTap(stage, tId, currentLevelIdx);
+  else if (fwId === 'binary_judge') runBinaryJudge(stage, tId, currentLevelIdx);
+  else if (fwId === 'quick_sort') runQuickSort(stage, currentLevelIdx);
+  else if (fwId === 'find_diff') runFindDiff(stage, tId, currentLevelIdx);
+  else if (fwId === 'shell_game') runShellGame(stage, currentLevelIdx);
+  else if (fwId === 'symbol_scan') runSymbolScan(stage, currentLevelIdx);
+  else if (fwId === 'pin_needle') runPinNeedle(stage, currentLevelIdx);
+  else if (fwId === 'reverse_cmd') runReverseCmd(stage, currentLevelIdx);
+  else if (fwId === 'memory_grid') runMemoryGrid(stage, tId, currentLevelIdx);
+  else if (fwId === 'reverse_span') runReverseSpan(stage, currentLevelIdx);
+  else if (fwId === 'card_match') runCardMatch(stage, currentLevelIdx);
+  else if (fwId === 'tujian_quiz') runTujianQuiz(stage, tId, currentLevelIdx);
+  else if (fwId === 'seq_grid') runSeqGrid(stage, tId, currentLevelIdx);
+  else if (fwId === 'rule_shift') runRuleShift(stage, currentLevelIdx);
 
-  // PDF 第 8 页规则：每个标签第一次进入时走三步引导；复玩时采用 1.2s 快速 3-2-1 视觉倒计时秒开对局（轻触遮罩可立即跳过）
-  if (GuideSystem.shouldShowFirstTime(tagKey)) {
-    stage.innerHTML = `<div class="rule-banner">首次进入「${meta.fullTitle}」，请先完成简短三步引导</div>`;
-    GuideSystem.open(tagKey, { replay: false, onFinish: startActualBoard });
-  } else {
-    startActualBoard();
-    const skipQuick = window.__pfSkipQuickCd || meta.frameworkId === 'disc_tap';
-    if (!skipQuick) {
-      GameClock.pause('quickcd');
-      const mask = document.createElement('div');
-      mask.className = 'quick-cd-mask';
-      mask.id = 'quickCdOverlay';
-      mask.innerHTML = `<div class="quick-cd-num" id="quickCdNum">3</div><div style="font-size:12px;font-weight:800;color:#64748B;margin-top:8px">轻触立即开始</div>`;
-      stage.appendChild(mask);
-      const finishQuick = () => {
-        clearQuickCountdown();
-        const sgBtn = document.getElementById('sgStartBtn');
-        if (sgBtn && document.getElementById('sgOverlay')?.style.display !== 'none') {
-          sgBtn.click();
-        }
-      };
-      mask.onclick = () => { SoundEngine.click(); finishQuick(); };
-      SoundEngine.countdownStart(3);
-      quickCdTimers.push(window.setTimeout(() => {
-        const n = document.getElementById('quickCdNum');
-        if (n) { n.textContent = '2'; SoundEngine.countdownStart(2); }
-      }, 380));
-      quickCdTimers.push(window.setTimeout(() => {
-        const n = document.getElementById('quickCdNum');
-        if (n) { n.textContent = '1'; SoundEngine.countdownStart(1); }
-      }, 760));
-      quickCdTimers.push(window.setTimeout(finishQuick, 1140));
-    }
-  }
+  // 5) 首次玩该玩法时叠加 1.2s 可点穿手势提示浮层（不阻断游戏）
+  GuideSystem.showFirstTimeGesture(meta.tagKey, false);
 }
 
-// 对局顶栏右上角常驻「？」重看演示（自动触发 GameClock 暂停保护）
-function openInGameGuideReplay() {
+// =====================================================================
+// 7. 暂停遮罩、0.8 秒防误触恢复缓冲与中途退出保存（第 5 & 8 节 & P0）
+// =====================================================================
+function triggerGamePause(silent = false) {
+  if (!document.getElementById('screenPlay').classList.contains('active')) return;
+  if (!silent) SoundEngine.click();
+  clearResumeGuard();
+  GameClock.pause('pause');
+  SoundEngine.setDucking(true);
+  document.getElementById('boardPauseMask').classList.add('show');
+}
+
+function resumeFromGamePause() {
   SoundEngine.click();
-  GuideSystem.open(currentTagKey, { replay: true });
+  document.getElementById('boardPauseMask').classList.remove('show');
+
+  // 第 8 节硬性要求：点「继续」后给 0.8 秒缓冲（棋盘可见但暂不可点、时钟保持冻结），再恢复计时！
+  GameClock.pause('resumeguard');
+  GameClock.resume('pause');
+  const guardEl = document.getElementById('boardResumeGuard');
+  guardEl.classList.add('show');
+
+  if (resumeGuardTimer) window.clearTimeout(resumeGuardTimer);
+  const bufferMs = document.body.classList.contains('reduce-motion') ? 400 : 800;
+  resumeGuardTimer = window.setTimeout(() => {
+    resumeGuardTimer = null;
+    guardEl.classList.remove('show');
+    GameClock.resume('resumeguard');
+    SoundEngine.setDucking(false);
+  }, bufferMs);
+}
+
+function buildMidExitPromptCopy() {
+  if (sessionCtx.type === 'eval') {
+    const nextStepHuman = (sessionCtx.stepIdx || 0) + 1;
+    return {
+      title: '暂时退出测评？',
+      desc: `进度已保存，下次从第 ${nextStepHuman} 维继续（已测完的维度成绩已保留）。`
+    };
+  }
+  return {
+    title: '确认退出本局？',
+    desc: '当前计时已暂停，退出后本局未完成进度不计分。'
+  };
+}
+
+function confirmExitFromPause() {
+  SoundEngine.click();
+  const copy = buildMidExitPromptCopy();
+  openConfirmModal(copy.title, copy.desc, '确认退出', exitPlayCleanly);
 }
 
 function requestExitPlay() {
   SoundEngine.click();
-  if (!isGameInProgress) {
+  if (!isGameInProgress && sessionCtx.type !== 'eval') {
     exitPlayCleanly();
     return;
   }
-  openConfirmModal(
-    sessionCtx.type === 'eval' ? '暂停退出五维测评？' : '确认退出当前对局？',
-    sessionCtx.type === 'eval'
-      ? '已完成局的成绩与点亮维度已保留；当前未打完的这一局不计分。'
-      : '计时与画面已暂停。退出后本局未完成进度不计分。',
-    '确认退出',
-    exitPlayCleanly
-  );
+  const copy = buildMidExitPromptCopy();
+  openConfirmModal(copy.title, copy.desc, '确认退出', exitPlayCleanly);
 }
 
 function exitPlayCleanly() {
-  clearQuickCountdown();
+  clearPauseMaskUi();
   GameClock.clearAll();
+  FpsGuard.stop();
+  HudBridge.stopAutoSync();
   SoundEngine.setDucking(false);
   isGameInProgress = false;
+
   const backToFw = sessionCtx.type === 'free' && sessionCtx.returnToFramework;
-  sessionCtx = { type: 'free' };
+  // 注意：若为测评中途退出，save.eval.active 保持 true（若已完成≥1维则首页变成「继续测评（已完成 x/5）」，若 0 维完成则回到未测首页）
+  if (sessionCtx.type === 'eval') {
+    const doneCnt = (save.eval?.plan || []).filter(x => x.done).length;
+    if (doneCnt === 0) {
+      save.eval.active = false;
+      persistSave();
+    }
+  }
+  sessionCtx = { type: 'free', returnToFramework: false };
+
   if (backToFw) {
     renderFrameworkScreen();
     showScreen('screenFramework');
   } else {
     goHome();
   }
-}
-
-function requestRestartGame() {
-  SoundEngine.click();
-  if (!isGameInProgress) {
-    launchTagGame(currentTagKey, currentLevelIdx);
-    return;
-  }
-  openConfirmModal(
-    '确认重新开始本局？',
-    '当前对局已暂停。重开将放弃当前进度并重新发题。',
-    '重新开始',
-    () => launchTagGame(currentTagKey, currentLevelIdx)
-  );
 }
 
 function openConfirmModal(title, desc, okText, onOk) {
@@ -733,8 +762,10 @@ function confirmDangerAction() {
 }
 
 function goHome() {
-  clearQuickCountdown();
+  clearPauseMaskUi();
   GameClock.clearAll();
+  FpsGuard.stop();
+  HudBridge.stopAutoSync();
   SoundEngine.setDucking(false);
   isGameInProgress = false;
   renderHome();
@@ -742,18 +773,20 @@ function goHome() {
 }
 
 // =====================================================================
-// 6. 统一结算入口（标签独立存档 + 维度均值更新 + 测评/PK/挑战包分流）
+// 8. 统一结算页渲染（第 6 节：零结算弹窗，直接切到页面 3 #screenSettle！）
 // =====================================================================
 function settleTagGame(opts) {
-  clearQuickCountdown();
+  clearPauseMaskUi();
   GameClock.clearAll();
+  FpsGuard.stop();
+  HudBridge.stopAutoSync();
   SoundEngine.setDucking(false);
   SoundEngine.setScene('home');
   isGameInProgress = false;
 
   const {
     tagKey, levelIdx, score, metricText, numericVal, smallerBetter,
-    unitText, ruleText = '', extraBadges = [], rawRecord = {}
+    ruleText = '', extraBadges = [], rawRecord = {}
   } = opts;
 
   const meta = TAG_MAP[tagKey];
@@ -761,30 +794,25 @@ function settleTagGame(opts) {
   const levelLabel = `L${levelIdx + 1}`;
   refreshDailyRollover();
 
-  const prevRank = getRankState();
-  const prevDimInfo = getDimensionInfo(meta.dim);
+  // 查询更新前的本维历史最佳（用于单局对比）
+  const prevDimBest = getDimensionHistoricalBest(meta.dim, 0);
   const rec = ensureTagSave(tagKey);
 
-  // 1) 更新该标签独立最佳记录 & L1~L6 独立解锁进度
-  let diffText = '已记为本标签最佳成绩';
   let isNewRecord = false;
   if (rec.bestNum === undefined) {
     rec.bestNum = numericVal;
     rec.bestLabel = `${levelLabel} ${metricText}`;
+    isNewRecord = true;
   } else if (smallerBetter ? numericVal < rec.bestNum : numericVal > rec.bestNum) {
     isNewRecord = true;
-    diffText = `🔥 刷新「${meta.fullTitle}」最佳纪录！`;
     rec.bestNum = numericVal;
     rec.bestLabel = `${levelLabel} ${metricText}`;
-  } else {
-    diffText = `本标签最佳：${rec.bestLabel}`;
   }
 
   if (score >= SCORE_CONFIG.grades.C && levelIdx >= rec.unlockedLvl && rec.unlockedLvl < 5) {
     rec.unlockedLvl = levelIdx + 1;
   }
 
-  // 2) 写入本标签近期有效成绩（测评或自由选关一视同仁更新标签分并点亮维度！）
   rec.latestScore = score;
   rec.latestMetric = metricText;
   rec.latestRaw = rawRecord;
@@ -807,13 +835,16 @@ function settleTagGame(opts) {
   }
   persistSave();
 
-  const newDimInfo = getDimensionInfo(meta.dim);
-  const newRank = getRankState();
-  const didRankUp = prevRank.unlocked && newRank.unlocked && newRank.tier.idx > prevRank.tier.idx;
+  const updatedDimBest = Math.max(prevDimBest, score);
+  lastSettleSnapshot = {
+    tagKey, meta, levelIdx, levelLabel, score, grade, metricText,
+    isNewRecord, ruleText, extraBadges, dimBest: updatedDimBest,
+    mistakes: currentMistakes.slice(0, 6)
+  };
 
   Tracker.track('game_complete', { tagKey, levelIdx, score, grade, ctx: sessionCtx.type });
 
-  // 分支 A：五维能力测评
+  // 分支 A：五维能力测评流转
   if (sessionCtx.type === 'eval') {
     const plan = save.eval.plan;
     const st = plan[sessionCtx.stepIdx];
@@ -824,482 +855,256 @@ function settleTagGame(opts) {
 
     const nextIdx = plan.findIndex(x => !x.done);
     if (nextIdx === -1) {
+      // 5 维全部完成 -> 进入第 6 节标准五维结算页！
       save.eval.active = false;
       save.eval.completedAt = Date.now();
       persistSave();
       SoundEngine.rankUp();
-      openEvalResultModal();
+      renderFullEvalSettleScreen();
     } else {
+      // 第 1~4 维局间结算 -> 同一套 #screenSettle 模板平滑承接，主按钮直达下一维！
       SoundEngine.roundClear();
-      openStepSummaryModal({
-        progressLabel: `✨ 五维测评 · 已完成 ${plan.filter(x => x.done).length} / 5 局`,
-        gameInfoLabel: `${meta.fullTitle} · ${metricText}`,
-        mainScoreLabel: `${DIM_MAP[meta.dim].label} · 本局 ${score} 分`,
-        grade,
-        nextPreviewHtml: `<b>下一项测评：${TAG_MAP[plan[nextIdx].tagKey].fullTitle}（L${plan[nextIdx].levelIdx + 1}）</b><br/><span style="color:#475569">目标：${TAG_MAP[plan[nextIdx].tagKey].goalText}（查看期间不计时）</span>`,
-        btnText: `开始下一局（${nextIdx + 1}/5）→`,
-        onNext: () => {
-          sessionCtx.stepIdx = nextIdx;
-          launchTagGame(plan[nextIdx].tagKey, plan[nextIdx].levelIdx);
-        }
-      });
+      renderEvalInterStepScreen(nextIdx);
     }
     return;
   }
 
-  // 分支 B：好友同题种子 PK
-  if (sessionCtx.type === 'pk') {
-    sessionCtx.results.push({ tagKey, dim: meta.dim, name: meta.fullTitle, levelLabel, grade, score, metricText });
-    sessionCtx.index += 1;
-    if (sessionCtx.index >= sessionCtx.items.length) {
-      SoundEngine.gameClear('S');
-      openPkCompareModal();
-    } else {
-      SoundEngine.roundClear();
-      const nxt = sessionCtx.items[sessionCtx.index];
-      openStepSummaryModal({
-        progressLabel: `⚔️ 同题 PK · 已完成 ${sessionCtx.index} / ${sessionCtx.items.length} 关`,
-        gameInfoLabel: `${meta.fullTitle} · ${metricText}`,
-        mainScoreLabel: `本关换算 ${score} 分`,
-        grade,
-        nextPreviewHtml: `<b>下一关：${TAG_MAP[nxt.tagKey].fullTitle}（${nxt.lvlLabel}）</b>`,
-        btnText: `进入第 ${sessionCtx.index + 1} 关 →`,
-        onNext: () => launchTagGame(nxt.tagKey, nxt.levelIdx, nxt.stageSeed)
-      });
-    }
-    return;
-  }
-
-  // 分支 C：补短 / 扬长 / 连闯挑战包推进
-  if (sessionCtx.type === 'weakness' || sessionCtx.type === 'strength') {
-    sessionCtx.results.push({ name: meta.fullTitle, levelLabel, grade, score, metricText });
-    sessionCtx.index += 1;
-    if (sessionCtx.index >= sessionCtx.items.length) {
-      if (sessionCtx.type === 'weakness') save.daily.weaknessDone = true;
-      else save.daily.strengthDone = true;
-      persistSave();
-    }
-  } else if (sessionCtx.type === 'challenge') {
-    const passed = score >= SCORE_CONFIG.grades.C;
-    if (!passed) sessionCtx.lives -= 1;
-    sessionCtx.results.push({ tagKey, name: meta.fullTitle, levelLabel, grade, score, metricText });
-    sessionCtx.index += 1;
-  }
-
-  if (didRankUp) SoundEngine.rankUp();
-  else {
-    SoundEngine.gameClear(grade);
-    const starCount = grade === 'S' ? 3 : (grade === 'A' ? 3 : (grade === 'B' ? 2 : 1));
-    for (let s = 0; s < starCount; s++) {
-      window.setTimeout(() => SoundEngine.starPop(s), 180 + s * 160);
-    }
-  }
-
-  renderResultModal({
-    tagKey, meta, levelIdx, levelLabel, score, grade, metricText,
-    diffText, isNewRecord, ruleText, extraBadges, prevDimInfo, newDimInfo
-  });
+  // 分支 B：自由选关单局结算变体（第 6 节 & P2）
+  SoundEngine.gameClear(grade);
+  renderSingleGameSettleScreen(lastSettleSnapshot);
 }
 
-function renderResultModal(info) {
-  lastSettleSnapshot = info;
-  const badge = document.getElementById('resGrade');
-  badge.textContent = info.grade;
-  badge.style.background = gradeColor(info.grade);
-
-  document.getElementById('resTitle').textContent = `${info.meta.fullTitle} · ${info.levelLabel}（归属${DIM_MAP[info.meta.dim].label}）`;
-  document.getElementById('resMetric').textContent = `${info.score} 分 · ${info.metricText}`;
-
-  const ruleBox = document.getElementById('resRuleBox');
-  ruleBox.style.display = 'none';
-  ruleBox.textContent = `${info.ruleText} ｜ 评级门槛：S≥95 · A 85~94 · B 70~84 · C 55~69 · D<55（0正确率≤10分）`;
-
-  // 分项统计徽章（分开展示答错与超时、位置错与顺序错、细节题与知识题等）
-  const chipsEl = document.getElementById('resStatChips');
-  chipsEl.innerHTML = info.extraBadges.map(t => `<span class="stat-chip">${t}</span>`).join('');
-
-  const packList = document.getElementById('resPackList');
-  packList.style.display = 'none';
-  packList.innerHTML = '';
-
-  const isPackDone =
-    ((sessionCtx.type === 'weakness' || sessionCtx.type === 'strength') && sessionCtx.index >= sessionCtx.items.length) ||
-    (sessionCtx.type === 'challenge' && (sessionCtx.lives <= 0 || sessionCtx.index >= sessionCtx.items.length));
-
-  if (isPackDone) {
-    packList.style.display = 'flex';
-    packList.innerHTML = sessionCtx.results.map((r, i) =>
-      `<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:800"><span>${i + 1}. ${r.name}</span><span>${r.score}分 (${r.grade})</span></div>`
-    ).join('');
-  }
-
-  document.getElementById('resDiffBar').textContent = info.diffText;
-  const dimName = DIM_MAP[info.meta.dim].label;
-  const singleNote = info.newDimInfo.singleTagOnly ? '（该维度仅测过 1 个标签）' : '';
-  document.getElementById('resDimLine').textContent = info.prevDimInfo.lit
-    ? `${dimName}维度分：${info.prevDimInfo.score} → ${info.newDimInfo.score} 分${singleNote}`
-    : `✨ 已点亮「${dimName}」维度：${info.newDimInfo.score} 分${singleNote}`;
-
-  // 挑战包通关生成 PK 种子按钮
-  const genPkBtn = document.getElementById('resBtnGenPk');
-  const chCleared = sessionCtx.type === 'challenge' && sessionCtx.lives > 0 && sessionCtx.index >= sessionCtx.items.length;
-  if (chCleared) {
-    const totalDeciSec = Math.max(10, Math.round((performance.now() - sessionCtx.startMs) / 100));
-    const encoded = PkCodec.encode({
-      count: sessionCtx.count,
-      masterSeed: sessionCtx.masterSeed,
-      totalDeciSec,
-      stages: sessionCtx.results
-    });
-    const avgScore = Math.round(sessionCtx.results.reduce((s, r) => s + r.score, 0) / sessionCtx.results.length);
-    lastGeneratedPk = { ...encoded, count: sessionCtx.count, avgScore, totalSec: (totalDeciSec / 10).toFixed(1), results: sessionCtx.results.slice() };
-    genPkBtn.style.display = 'block';
-  } else {
-    genPkBtn.style.display = 'none';
-  }
-
-  // 主行动按钮
-  const mainBtn = document.getElementById('resMainCta');
+// 变体 1：五维测评完成总报告（或从首页「查看完整报告 ›」进入）
+function renderFullEvalSettleScreen() {
   const snap = getRadarSnapshot();
-  if ((sessionCtx.type === 'weakness' || sessionCtx.type === 'strength') && sessionCtx.index < sessionCtx.items.length) {
-    mainBtn.textContent = `继续下一局（${sessionCtx.index + 1}/${sessionCtx.items.length}）→`;
-    mainBtn.onclick = () => {
-      closeModal('modalResult');
-      const it = sessionCtx.items[sessionCtx.index];
-      launchTagGame(it.tagKey, it.levelIdx);
-    };
-  } else if (sessionCtx.type === 'challenge' && sessionCtx.lives > 0 && sessionCtx.index < sessionCtx.items.length) {
-    mainBtn.textContent = `进入下一关（${sessionCtx.index + 1}/${sessionCtx.items.length} · 剩${sessionCtx.lives}命）→`;
-    mainBtn.onclick = () => {
-      closeModal('modalResult');
-      const it = sessionCtx.items[sessionCtx.index];
-      launchTagGame(it.tagKey, it.levelIdx, it.stageSeed);
-    };
-  } else if (!snap.full) {
-    mainBtn.textContent = `继续点亮五维星盘（还差 ${snap.remainCount} 维）→`;
-    mainBtn.onclick = () => {
-      closeModal('modalResult');
-      sessionCtx = { type: 'free' };
-      openEvalIntro(false);
-    };
-  } else {
-    mainBtn.textContent = '返回框架选签页 ›';
-    mainBtn.onclick = () => {
-      closeModal('modalResult');
-      sessionCtx = { type: 'free' };
-      openFrameworkScreen(info.meta.frameworkId, info.meta.tagId);
-    };
+  if (snap.litCount === 0) {
+    goHome();
+    return;
   }
 
-  // 下一档按钮
-  const nxtBtn = document.getElementById('resBtnNextLvl');
-  const rec = ensureTagSave(info.tagKey);
-  const maxUnlocked = devUnlockAllLevels ? 5 : rec.unlockedLvl;
-  if (info.levelIdx < 5 && info.levelIdx + 1 <= maxUnlocked) {
-    nxtBtn.disabled = false;
-    nxtBtn.textContent = `挑战 L${info.levelIdx + 2}`;
-  } else {
-    nxtBtn.disabled = true;
-    nxtBtn.textContent = info.levelIdx >= 5 ? '已是 L6' : '需≥55分解锁';
+  document.getElementById('settleEvalSegWrap').classList.remove('show');
+  document.getElementById('settleBigScore').textContent = String(snap.avgScore);
+  document.getElementById('settleConclusion').textContent = buildEvalConclusionSentence(snap.map, save.totalGames || 0);
+
+  // 五维雷达卡
+  const radarCard = document.getElementById('settleRadarCard');
+  radarCard.style.display = 'flex';
+  renderClayRadarSvg('settleRadarMount', snap, { compact: false });
+
+  // 五维分数条 + 单一最弱项浅品红底高亮（优化 10 & P0）
+  const barsCard = document.getElementById('settleDimBarsCard');
+  barsCard.style.display = 'flex';
+  document.getElementById('settleSingleCard').style.display = 'none';
+
+  const litDimsWithOrder = DIMS
+    .map((d, idx) => ({ ...d, idx, lit: snap.dims[d.key].lit, score: snap.dims[d.key].score }))
+    .filter(x => x.lit);
+
+  // 若最低分并列，只标五维固定顺序靠前的那一项，保证唯一最弱项不刷屏
+  let weakestKey = null;
+  if (litDimsWithOrder.length >= 1) {
+    const sortedWeak = litDimsWithOrder.slice().sort((a, b) => (a.score - b.score) || (a.idx - b.idx));
+    weakestKey = sortedWeak[0].key;
   }
 
-  // 错题复盘
-  const revTitle = document.getElementById('reviewTitleText');
+  const listEl = document.getElementById('settleDimBarsList');
+  listEl.innerHTML = DIMS.map(d => {
+    const info = snap.dims[d.key];
+    const isWeak = info.lit && d.key === weakestKey && snap.litCount >= 2;
+    const pct = info.lit ? Math.max(6, Math.min(100, info.score)) : 0;
+    const valHtml = info.lit
+      ? `${info.score}${isWeak ? '<span class="weakest-tag">· 最弱</span>' : ''}`
+      : '<span style="color:var(--muted);font-weight:700">未测</span>';
+
+    return `
+      <div class="dim-bar-row ${isWeak ? 'is-weakest' : ''}">
+        <span class="dim-bar-name">${d.label}</span>
+        <div class="dim-bar-track">
+          <div class="dim-bar-fill" style="width:${pct}%;background:${d.color}"></div>
+        </div>
+        <span class="dim-bar-val">${valHtml}</span>
+      </div>
+    `;
+  }).join('');
+
+  // 最弱项紧跟单推行动行：「先练抑制力：推荐『反向口令』 [去练 ›]」
+  const weakActionEl = document.getElementById('settleWeakestAction');
+  if (weakestKey) {
+    const weakDim = DIM_MAP[weakestKey];
+    const recFw = FRAMEWORKS.find(fw => fw.homeDim === weakestKey) || FRAMEWORKS[0];
+    weakActionEl.style.display = 'flex';
+    weakActionEl.innerHTML = `
+      <span>先练${weakDim.label}：推荐『${recFw.name}』</span>
+      <button class="weakest-rec-btn" onclick="jumpToRecommendedPractice('${recFw.id}','${weakestKey}')">去练 ›</button>
+    `;
+  } else {
+    weakActionEl.style.display = 'none';
+  }
+
+  // 主次按钮（第 6 节 & P0：主按钮「再测一次」直接进第 1 维，不弹确认框；次级按钮「回首页看看」回到已测首页）
+  const mainBtn = document.getElementById('settleMainBtn');
+  mainBtn.textContent = snap.full ? '再测一次' : `继续测完剩余 ${snap.remainCount} 维 →`;
+  mainBtn.onclick = () => startOrResumeEval(snap.full);
+
+  const secBtn = document.getElementById('settleSecBtn');
+  secBtn.textContent = '回首页看看';
+  secBtn.onclick = () => {
+    SoundEngine.click();
+    sessionCtx = { type: 'free', returnToFramework: false };
+    goHome();
+  };
+
+  const thirdLink = document.getElementById('settleThirdLink');
+  thirdLink.style.display = 'inline-block';
+  thirdLink.textContent = '生成五维报告海报';
+  thirdLink.onclick = () => openShareCardModal('eval');
+
+  showScreen('screenSettle');
+}
+
+function openFullEvalReport() {
+  SoundEngine.click();
+  renderFullEvalSettleScreen();
+}
+
+function jumpToRecommendedPractice(fwId, dimKey) {
+  SoundEngine.click();
+  const fw = FW_MAP[fwId] || FRAMEWORKS[0];
+  const tag = fw.tags.find(t => t.dim === dimKey) || fw.tags[0];
+  sessionCtx = { type: 'free', returnToFramework: false };
+  launchTagGame(`${fw.id}:${tag.tagId}`, ensureTagSave(`${fw.id}:${tag.tagId}`).selLvl || 0);
+}
+
+// 变体 2：五维测评局间过渡（第 1~4 维刚结束，无弹窗，直接点「下一维 →」开玩下一局）
+function renderEvalInterStepScreen(nextIdx) {
+  const plan = save.eval.plan;
+  const doneCount = plan.filter(x => x.done).length;
+  const curInfo = lastSettleSnapshot;
+  const nextStep = plan[nextIdx];
+  const nextMeta = TAG_MAP[nextStep.tagKey];
+  const nextDim = DIM_MAP[nextStep.dim];
+
+  const segWrap = document.getElementById('settleEvalSegWrap');
+  segWrap.classList.add('show');
+  renderEvalSegBarsInto(
+    'settleEvalSegBars',
+    'settleEvalSegText',
+    nextIdx,
+    `已完成 ${doneCount}/5 维`,
+    false
+  );
+
+  document.getElementById('settleBigScore').textContent = String(curInfo.score);
+  document.getElementById('settleConclusion').textContent = `${DIM_MAP[curInfo.meta.dim].label}本局得分 · ${getSingleGameShortComment(curInfo.score, curInfo.isNewRecord)}`;
+
+  document.getElementById('settleRadarCard').style.display = 'none';
+  document.getElementById('settleDimBarsCard').style.display = 'none';
+
+  const singleCard = document.getElementById('settleSingleCard');
+  singleCard.style.display = 'flex';
+  document.getElementById('settleSingleBestLine').textContent = `下一维（${nextIdx + 1}/5）：${nextDim.label} · ${nextMeta.shortTitle || nextMeta.name}`;
+  document.getElementById('settleSingleSubInfo').textContent = `玩法预告：${nextMeta.goalText}（已测成绩自动保存）`;
+  document.getElementById('settleMistakeWrap').style.display = 'none';
+
+  const mainBtn = document.getElementById('settleMainBtn');
+  mainBtn.textContent = `下一维：${nextDim.label} →`;
+  mainBtn.onclick = () => {
+    SoundEngine.click();
+    sessionCtx = { type: 'eval', stepIdx: nextIdx };
+    launchTagGame(nextStep.tagKey, nextStep.levelIdx);
+  };
+
+  const secBtn = document.getElementById('settleSecBtn');
+  secBtn.textContent = '先回首页（进度已存）';
+  secBtn.onclick = () => {
+    SoundEngine.click();
+    sessionCtx = { type: 'free', returnToFramework: false };
+    goHome();
+  };
+
+  document.getElementById('settleThirdLink').style.display = 'none';
+  showScreen('screenSettle');
+}
+
+// 变体 3：自由选关单局结算（第 6 节 & P2：本局得分 + 短评 + 本维最佳 vs 本次；主按钮「再来一局」，次按钮「换个游戏」，第三文字链「回首页」）
+function renderSingleGameSettleScreen(info) {
+  document.getElementById('settleEvalSegWrap').classList.remove('show');
+  document.getElementById('settleBigScore').textContent = String(info.score);
+  document.getElementById('settleConclusion').textContent = getSingleGameShortComment(info.score, info.isNewRecord);
+
+  document.getElementById('settleRadarCard').style.display = 'none';
+  document.getElementById('settleDimBarsCard').style.display = 'none';
+
+  const singleCard = document.getElementById('settleSingleCard');
+  singleCard.style.display = 'flex';
+  const dimObj = DIM_MAP[info.meta.dim];
+  document.getElementById('settleSingleBestLine').textContent = `本维最佳 ${info.dimBest} · 本次 ${info.score}`;
+  document.getElementById('settleSingleSubInfo').textContent = `${info.meta.shortTitle || info.meta.name}（${info.levelLabel} · ${dimObj.label}）· ${info.metricText}`;
+
+  const mistakeWrap = document.getElementById('settleMistakeWrap');
   const revList = document.getElementById('reviewList');
   revList.style.display = 'none';
-  if (currentMistakes.length === 0) {
-    revTitle.textContent = '✓ 本局零失误，无需复盘';
-    revList.innerHTML = '';
+  if (info.mistakes && info.mistakes.length > 0) {
+    mistakeWrap.style.display = 'block';
+    document.getElementById('reviewTitleText').textContent = `查看本局失误复盘（${info.mistakes.length} 处）▾`;
+    revList.innerHTML = info.mistakes.map(m => `<li>${m}</li>`).join('');
   } else {
-    revTitle.textContent = `查看失误复盘（共 ${currentMistakes.length} 处）▾`;
-    revList.innerHTML = currentMistakes.slice(0, 8).map(m => `<li>${m}</li>`).join('');
+    mistakeWrap.style.display = 'none';
   }
 
-  lockModalButtons(600);
-  document.getElementById('modalResult').classList.add('show');
+  const mainBtn = document.getElementById('settleMainBtn');
+  mainBtn.textContent = '再来一局';
+  mainBtn.onclick = () => {
+    SoundEngine.click();
+    sessionCtx = { type: 'free', returnToFramework: true };
+    launchTagGame(info.tagKey, info.levelIdx);
+  };
+
+  const secBtn = document.getElementById('settleSecBtn');
+  secBtn.textContent = '换个游戏';
+  secBtn.onclick = () => {
+    SoundEngine.click();
+    sessionCtx = { type: 'free', returnToFramework: false };
+    openLibraryScreen(info.meta.dim);
+  };
+
+  const thirdLink = document.getElementById('settleThirdLink');
+  thirdLink.style.display = 'inline-block';
+  thirdLink.textContent = '回首页';
+  thirdLink.onclick = () => {
+    SoundEngine.click();
+    sessionCtx = { type: 'free', returnToFramework: false };
+    goHome();
+  };
+
+  showScreen('screenSettle');
 }
 
-function toggleGradeRule() {
-  const b = document.getElementById('resRuleBox');
-  b.style.display = b.style.display === 'none' ? 'block' : 'none';
-}
 function toggleReviewList() {
-  if (currentMistakes.length === 0) return;
   const l = document.getElementById('reviewList');
+  if (!l) return;
   l.style.display = l.style.display === 'none' ? 'block' : 'none';
 }
-function onResultReplay() {
-  if (isModalGuarded()) return;
-  SoundEngine.click();
-  closeModal('modalResult');
-  sessionCtx = { type: 'free', returnToFramework: true };
-  launchTagGame(currentTagKey, currentLevelIdx);
-}
-function onResultNextLevel() {
-  if (isModalGuarded()) return;
-  SoundEngine.click();
-  closeModal('modalResult');
-  sessionCtx = { type: 'free', returnToFramework: true };
-  const nextL = Math.min(5, currentLevelIdx + 1);
-  ensureTagSave(currentTagKey).selLvl = nextL;
-  persistSave();
-  launchTagGame(currentTagKey, nextL);
-}
-function onResultHome() {
-  if (isModalGuarded()) return;
-  SoundEngine.click();
-  closeModal('modalResult');
-  sessionCtx = { type: 'free' };
-  goHome();
-}
 
 // =====================================================================
-// 7. 五维测评确认与推进（首次测评与重新测评统一固定 5 款黄金代表作 L3！）
+// 9. 设置弹窗、无障碍开关、5击版本号开发者暗门 & 粘土风 3× 高清报告海报
 // =====================================================================
-function openEvalIntro(forceNew = false) {
+function openSettingsModal() {
   SoundEngine.click();
-  const snap = getRadarSnapshot();
-  if (forceNew || !save.eval.active) {
-    const newPlan = buildFixedEvalPlan();
-    if (!forceNew && snap.litCount > 0 && snap.litCount < 5) {
-      // 断点续测：已点亮的维度直接标记 done，只测剩余未点亮的维度！
-      newPlan.forEach(st => {
-        if (snap.dims[st.dim].lit) {
-          st.done = true;
-          st.score = snap.dims[st.dim].score;
-        }
-      });
-    }
-    save.eval.plan = newPlan;
-    save.eval.active = true;
-    persistSave();
-  }
-
-  const remaining = save.eval.plan.filter(s => !s.done);
-  const previewNames = remaining.map(s => `${DIM_MAP[s.dim].icon}${DIM_MAP[s.dim].short}【${TAG_MAP[s.tagKey].fullTitle} L${s.levelIdx + 1}】`).join(' → ');
-  document.getElementById('evalIntroTitle').textContent = forceNew
-    ? '🎯 重新标准测评五维（全员 L3）'
-    : (remaining.length < 5 ? `继续点亮星盘（剩 ${remaining.length} 维）` : '五维脑力标准测评（L3）');
-  document.getElementById('evalIntroList').innerHTML = `
-    <b>本次固定标准题组（全员 L3 进阶档）：</b><br/>${previewNames}
-  `;
-  openModalWithPause('modalEvalIntro');
+  syncSettingsUi();
+  openModalWithPause('modalSettings');
 }
 
-function startOrResumeEval() {
-  SoundEngine.click();
-  closeModal('modalEvalIntro');
-  let nextIdx = save.eval.plan.findIndex(s => !s.done);
-  if (nextIdx === -1) {
-    save.eval.plan = buildFixedEvalPlan();
-    nextIdx = 0;
-  }
-  save.eval.active = true;
-  persistSave();
-  sessionCtx = { type: 'eval', stepIdx: nextIdx };
-  const st = save.eval.plan[nextIdx];
-  launchTagGame(st.tagKey, st.levelIdx);
-}
-
-function openStepSummaryModal(cfg) {
-  const snap = getRadarSnapshot();
-  document.getElementById('evalStepProgress').textContent = cfg.progressLabel;
-  document.getElementById('evalStepGameInfo').textContent = cfg.gameInfoLabel;
-  document.getElementById('evalStepDimScore').textContent = cfg.mainScoreLabel;
-  const badge = document.getElementById('evalStepGradeBadge');
-  badge.textContent = cfg.grade;
-  badge.style.background = gradeColor(cfg.grade);
-  renderRadarSvg('evalStepRadarMount', snap, false);
-  document.getElementById('evalStepNext').innerHTML = cfg.nextPreviewHtml;
-  document.getElementById('evalStepNextBtn').textContent = cfg.btnText;
-  pendingNextStepAction = cfg.onNext;
-  lockModalButtons(600);
-  document.getElementById('overlayEvalStep').classList.add('show');
-}
-
-function proceedNextStep() {
-  if (isModalGuarded()) return;
-  SoundEngine.click();
-  document.getElementById('overlayEvalStep').classList.remove('show');
-  const fn = pendingNextStepAction;
-  pendingNextStepAction = null;
-  if (fn) fn();
-}
-
-function pauseStepToHome() {
-  if (isModalGuarded()) return;
-  SoundEngine.click();
-  pendingNextStepAction = null;
-  document.getElementById('overlayEvalStep').classList.remove('show');
-  sessionCtx = { type: 'free' };
-  goHome();
-}
-
-function openEvalResultModal() {
-  const snap = getRadarSnapshot();
-  const rank = getRankState();
-  const persona = getBrainPersona(snap.map);
-  document.getElementById('evalResPersonaTitle').textContent = persona.fullTitle;
-  document.getElementById('evalResPersonaDesc').textContent = persona.desc;
-  document.getElementById('evalResHeadline').textContent = `${rank.tier.icon} ${rank.tier.name} · ${snap.headlineLabel} ${snap.avgScore} 分`;
-  renderRadarSvg('evalResRadarMount', snap, true);
-
-  // 标注每局抽中的具体「框架名 · 标签名」及单标签注记
-  document.getElementById('evalResPlanDetails').innerHTML = save.eval.plan.map(st => {
-    const t = TAG_MAP[st.tagKey];
-    const info = snap.dims[st.dim];
-    return `<div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:800;color:#243447">
-      <span>${DIM_MAP[st.dim].icon}${DIM_MAP[st.dim].label}：${t.fullTitle}</span>
-      <span><b>${info.score}分</b>${info.singleTagOnly ? ' <small style="color:#64748B">(仅测1标签)</small>' : ''}</span>
-    </div>`;
-  }).join('');
-
-  lockModalButtons(650);
-  document.getElementById('modalEvalResult').classList.add('show');
-}
-
-// =====================================================================
-// 8. 补短包 / 扬长包 / 连闯挑战包 / 好友同题 PK
-// =====================================================================
-function startRecommendPack(mode) {
-  SoundEngine.click();
-  const snap = getRadarSnapshot();
-  const sorted = getSortedLitDims(snap);
-  if (sorted.length < 2) { openEvalIntro(false); return; }
-
-  let items = [];
-  if (mode === 'weakness') {
-    const d1 = sorted[0].key, d2 = sorted[1].key;
-    const pool = [...ALL_TAGS.filter(t => t.dim === d1), ...ALL_TAGS.filter(t => t.dim === d2)];
-    const sh = seededShuffle(pool, makeRng(Date.now()));
-    items = sh.slice(0, 3).map(t => ({ tagKey: t.tagKey, levelIdx: ensureTagSave(t.tagKey).selLvl || 0 }));
-  } else {
-    const best = sorted[sorted.length - 1].key;
-    const pool = seededShuffle(ALL_TAGS.filter(t => t.dim === best), makeRng(Date.now()));
-    items = pool.slice(0, 3).map(t => ({
-      tagKey: t.tagKey,
-      levelIdx: Math.min(5, (ensureTagSave(t.tagKey).unlockedLvl || 0))
-    }));
-  }
-
-  sessionCtx = {
-    type: mode,
-    title: mode === 'weakness' ? '🎯 补短训练包' : '🚀 扬长挑战包',
-    items, index: 0, results: [], startMs: performance.now()
-  };
-  launchTagGame(items[0].tagKey, items[0].levelIdx);
-}
-
-function startChallengePack(count) {
-  const masterSeed = Math.floor(Math.random() * 65536);
-  const queue = PkCodec.buildQueueFromSeed(count, masterSeed);
-  sessionCtx = {
-    type: 'challenge',
-    title: `⚡ ${count} 关挑战包`,
-    count, masterSeed, items: queue, index: 0, lives: 3, results: [], startMs: performance.now()
-  };
-  launchTagGame(queue[0].tagKey, queue[0].levelIdx, queue[0].stageSeed);
-}
-
-function onResultGenPk() {
-  if (!lastGeneratedPk) return;
-  SoundEngine.click();
-  document.getElementById('pkShareTitle').textContent = `${lastGeneratedPk.count} 关同题挑战 · 均分 ${lastGeneratedPk.avgScore} 分`;
-  document.getElementById('pkCodeBox').textContent = lastGeneratedPk.fullCode;
-  document.getElementById('modalPkShare').classList.add('show');
-}
-
-function copyPkInvite() {
-  if (!lastGeneratedPk) return;
-  SoundEngine.click();
-  const baseUrl = window.location.href.split('?')[0].split('#')[0];
-  const link = `${baseUrl}?pk=${encodeURIComponent(lastGeneratedPk.fullCode)}`;
-  const text = `同一套题，敢应战吗？种子 ${lastGeneratedPk.fullCode} ，直达链接：${link}`;
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(() => showToast('已复制 PK 口令与直达链接！')).catch(() => showToast('请长按复制上方种子码'));
-  } else showToast('请长按复制上方种子码');
-}
-
-function openPkInputModal() {
-  SoundEngine.click();
-  document.getElementById('pkInputText').value = '';
-  openModalWithPause('modalPkInput');
-}
-
-function submitPkInput() {
-  SoundEngine.click();
-  const parsed = PkCodec.decode(document.getElementById('pkInputText').value.trim());
-  if (!parsed) { showToast('未识别到有效的 V6 同题 PK 种子码'); return; }
-  closeModal('modalPkInput');
-  openPkLandingModal(parsed);
-}
-
-function openPkLandingModal(pkData) {
-  pendingPkData = pkData;
-  document.getElementById('pkLandTitle').textContent = pkData.expired ? '该挑战种子已超 7 天有效期' : `好友发起 ${pkData.count} 关同题 PK！`;
-  document.getElementById('pkLandList').innerHTML = pkData.items.map((it, i) =>
-    `<div style="display:flex;justify-content:space-between"><span>${i + 1}. ${TAG_MAP[it.tagKey].fullTitle}</span><span>${it.lvlLabel}</span></div>`
-  ).join('');
-  const btn = document.getElementById('pkLandStartBtn');
-  if (pkData.expired) {
-    btn.textContent = '去测我的五维星盘 →';
-    btn.onclick = () => { closeModal('modalPkLanding'); openEvalIntro(false); };
-  } else {
-    btn.textContent = '⚔️ 开始同题应战 →';
-    btn.onclick = () => {
-      closeModal('modalPkLanding');
-      sessionCtx = { type: 'pk', pkData, items: pkData.items, index: 0, results: [], startMs: performance.now() };
-      launchTagGame(pkData.items[0].tagKey, pkData.items[0].levelIdx, pkData.items[0].stageSeed);
-    };
-  }
-  document.getElementById('modalPkLanding').classList.add('show');
-}
-
-function openPkCompareModal() {
-  const pk = sessionCtx.pkData;
-  const myAvg = Math.round(sessionCtx.results.reduce((s, r) => s + r.score, 0) / sessionCtx.results.length);
-  const diff = myAvg - pk.hostOverall;
-  document.getElementById('pkCmpHeadline').textContent = diff > 0 ? `🏆 你赢了 ${diff} 分！` : (diff < 0 ? `⚡ 惜败 ${Math.abs(diff)} 分` : '🤝 双方总分战平！');
-  document.getElementById('pkMyTotal').textContent = `${myAvg} 分`;
-  document.getElementById('pkHostTotal').textContent = `${pk.hostOverall} 分`;
-  document.getElementById('pkStageCompareList').innerHTML = sessionCtx.results.map((m, i) => {
-    const h = pk.hostStages[i];
-    return `<div style="display:flex;justify-content:space-between"><span>${i + 1}. ${m.name}</span><span>你 <b>${m.score}分</b> vs 友 <b>${h.score}分</b></span></div>`;
-  }).join('');
-  document.getElementById('modalPkCompare').classList.add('show');
-}
-
-// =====================================================================
-// 9. 星盘报告弹窗、设置弹窗、3×超清分享海报
-// =====================================================================
-function openStarReportModal() {
-  SoundEngine.click();
-  const snap = getRadarSnapshot();
-  const rank = getRankState();
-  const persona = getBrainPersona(snap.map);
-
-  document.getElementById('reportHeadline').textContent = snap.litCount === 0
-    ? '已点亮 0 / 5 维 · 尚未产生记录'
-    : `已点亮 ${snap.litCount} / 5 维 · ${snap.headlineLabel} ${snap.avgScore} 分${snap.full ? '' : `（还差 ${snap.remainCount} 维）`}`;
-
-  document.getElementById('reportPersonaLine').textContent = snap.full
-    ? `${persona.fullTitle} · ${rank.tier.icon}${rank.tier.name}`
-    : `${persona.fullTitle} · ${persona.desc}`;
-
-  renderRadarSvg('reportRadarMount', snap, true);
-
-  document.getElementById('reportDimRows').innerHTML = DIMS.map(d => {
-    const info = snap.dims[d.key];
-    const rightTxt = !info.lit
-      ? '<span style="color:#94A3B8;font-size:11.5px">待点亮</span>'
-      : `<b style="color:${d.color}">${info.score}分${info.singleTagOnly ? '*' : ''}</b>`;
-    return `<div class="report-dim-pill">
-      <span>${d.icon} ${d.short}</span>
-      <span>${rightTxt}</span>
-    </div>`;
-  }).join('');
-
-  openModalWithPause('modalStarReport');
+function syncSettingsUi() {
+  document.getElementById('btnSetBgm').textContent = SoundEngine.isBgmOn() ? '开启中' : '已关闭';
+  document.getElementById('btnSetSfx').textContent = SoundEngine.isSfxOn() ? '开启中' : '已关闭';
+  document.getElementById('btnSetVib').textContent = SoundEngine.isVibOn() ? '开启中' : '已关闭';
+  const motionTxt = reduceMotionPref === 'on' ? '已开启' : (reduceMotionPref === 'off' ? '标准动效' : '跟随系统');
+  document.getElementById('btnSetMotion').textContent = motionTxt;
+  const devBtn = document.getElementById('btnSetDevL6');
+  if (devBtn) devBtn.textContent = devUnlockAllLevels ? '已全开 L1~L6' : '按通关解锁';
+  const trk = document.getElementById('trackerSummary');
+  if (trk) trk.textContent = Tracker.getSummary();
 }
 
 function handleVersionSecretTap() {
@@ -1313,25 +1118,9 @@ function handleVersionSecretTap() {
       const hidden = box.style.display === 'none';
       box.style.display = hidden ? 'flex' : 'none';
       SoundEngine.roundClear();
-      showToast(hidden ? '🛠️ 已解锁开发者调试面板' : '已收起开发者调试面板');
+      showToast(hidden ? '已展开开发者调试面板' : '已收起开发者调试面板');
     }
-  } else if (secretTapCount >= 3) {
-    SoundEngine.click();
   }
-}
-
-function openSettingsModal() {
-  SoundEngine.click();
-  syncSettingsUi();
-  openModalWithPause('modalSettings');
-}
-
-function syncSettingsUi() {
-  document.getElementById('btnSetBgm').textContent = SoundEngine.isBgmOn() ? '🎵 开启中' : '🔇 已关闭';
-  document.getElementById('btnSetSfx').textContent = SoundEngine.isSfxOn() ? '🔊 开启中' : '🔈 已关闭';
-  document.getElementById('btnSetVib').textContent = SoundEngine.isVibOn() ? '📳 开启中' : '已关闭';
-  document.getElementById('btnSetDevL6').textContent = devUnlockAllLevels ? '🔓 已全开 L1~L6' : '🔒 按通关解锁';
-  document.getElementById('trackerSummary').textContent = Tracker.getSummary();
 }
 
 function toggleDevUnlockAll() {
@@ -1346,9 +1135,9 @@ function confirmResetNewbieState() {
   SoundEngine.click();
   resetAllSaveForTest();
   closeModal('modalSettings');
-  sessionCtx = { type: 'free' };
+  sessionCtx = { type: 'free', returnToFramework: false };
   goHome();
-  showToast('已重置为全新用户初始状态！');
+  showToast('已恢复全新未测首页');
 }
 
 function drawRoundedRect(ctx, x, y, w, h, r) {
@@ -1361,161 +1150,100 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function openShareCardModal(mode = 'eval') {
+function openShareCardModal() {
   SoundEngine.click();
   const snap = getRadarSnapshot();
-  const persona = getBrainPersona(snap.map);
   const canvas = document.getElementById('shareCardCanvas');
-  const dpr = 3, W = 330, H = 448;
+  const dpr = 3, W = 330, H = 446;
   canvas.width = W * dpr;
   canvas.height = H * dpr;
   const ctx = canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const FONT = '"PingFang SC", "Microsoft YaHei", sans-serif';
+  const FONT = '"DIN Alternate", "PingFang SC", "Microsoft YaHei", sans-serif';
 
-  // 清爽极简实验室底板
-  ctx.fillStyle = '#F3F5F9';
+  // 粘土风柔和浅紫底板
+  ctx.fillStyle = '#F4F1FA';
   ctx.fillRect(0, 0, W, H);
 
-  drawRoundedRect(ctx, 12, 12, W - 24, H - 24, 20);
+  drawRoundedRect(ctx, 12, 12, W - 24, H - 24, 24);
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
 
-  // 顶部皇家蓝渐变徽标卡
-  const headGrad = ctx.createLinearGradient(24, 24, W - 24, 108);
-  headGrad.addColorStop(0, '#1D4ED8');
-  headGrad.addColorStop(1, '#2563EB');
-  drawRoundedRect(ctx, 24, 24, W - 48, 86, 16);
-  ctx.fillStyle = headGrad;
+  // 顶部主紫大卡
+  drawRoundedRect(ctx, 24, 24, W - 48, 92, 20);
+  ctx.fillStyle = '#7C3AED';
   ctx.fill();
 
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#BFDBFE';
+  ctx.fillStyle = '#EDE9FE';
   ctx.font = `800 11px ${FONT}`;
-  // 严格遵守 P0-2：未测满绝不写“综合”！
-  const topLine = snap.litCount === 0
-    ? '五维前额叶脑力训练 · 潜能探索中'
-    : `五维脑力报告 · ${snap.headlineLabel} ${snap.avgScore} 分${snap.full ? '' : `（还差 ${snap.remainCount} 维）`}`;
-  ctx.fillText(topLine, W / 2, 48);
+  ctx.fillText('五维脑力训练 · 能力测评报告', W / 2, 46);
 
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = `900 18px ${FONT}`;
-  const mainHeroTitle = (mode === 'single' && lastSettleSnapshot)
-    ? `${lastSettleSnapshot.meta.fullTitle} · ${lastSettleSnapshot.score}分 (${lastSettleSnapshot.grade})`
-    : persona.fullTitle;
-  ctx.fillText(mainHeroTitle, W / 2, 75);
+  ctx.font = `900 32px ${FONT}`;
+  ctx.fillText(`${snap.avgScore ?? 0} 分`, W / 2, 82);
 
-  ctx.fillStyle = 'rgba(255,255,255,0.88)';
-  ctx.font = `700 10.5px ${FONT}`;
-  ctx.fillText(persona.desc, W / 2, 96);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `700 11px ${FONT}`;
+  ctx.fillText(buildEvalConclusionSentence(snap.map, 0), W / 2, 103);
 
-  // 核心视觉焦点：大幅五维星盘雷达图（取代干瘪文字表格）
-  const cx = W / 2, cy = 228, R = 74;
+  // 中部五维雷达图（严格同序同色）
+  const cx = W / 2, cy = 232, R = 70;
   const angles = DIMS.map((_, i) => -Math.PI / 2 + (i * 2 * Math.PI) / 5);
   const pt = (ratio, i) => [cx + Math.cos(angles[i]) * R * ratio, cy + Math.sin(angles[i]) * R * ratio];
 
-  [1.0, 0.65, 0.35].forEach((ringR, idx) => {
+  [1.0, 0.66, 0.33].forEach((ringR, idx) => {
     ctx.beginPath();
     DIMS.forEach((_, i) => {
       const [px, py] = pt(ringR, i);
       if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
     });
     ctx.closePath();
-    if (idx === 0) { ctx.fillStyle = '#F8FAFC'; ctx.fill(); }
-    ctx.strokeStyle = idx === 1 ? '#93C5FD' : '#E2E8F0';
-    ctx.lineWidth = idx === 1 ? 1.3 : 1;
-    if (idx === 1) ctx.setLineDash([4, 3]); else ctx.setLineDash([]);
-    ctx.stroke();
-  });
-  ctx.setLineDash([]);
-
-  // 轴线
-  DIMS.forEach((_, i) => {
-    const [ox, oy] = pt(1, i);
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(ox, oy);
-    ctx.strokeStyle = '#E2E8F0';
-    ctx.lineWidth = 1;
+    if (idx === 0) { ctx.fillStyle = 'rgba(237,233,254,0.35)'; ctx.fill(); }
+    ctx.strokeStyle = '#EDE9FE';
+    ctx.lineWidth = 1.4;
     ctx.stroke();
   });
 
-  // 玩家五维多边形
   ctx.beginPath();
   DIMS.forEach((d, i) => {
     const info = snap.dims[d.key];
-    const ratio = Math.max(0.18, Math.min(1, (info.lit ? info.score : 20) / 100));
-    const [ux, uy] = pt(ratio, i);
+    const [ux, uy] = info.lit ? pt(Math.max(0.12, info.score / 100), i) : [cx, cy];
     if (i === 0) ctx.moveTo(ux, uy); else ctx.lineTo(ux, uy);
   });
   ctx.closePath();
-  const polyGrad = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
-  polyGrad.addColorStop(0, 'rgba(37, 99, 235, 0.34)');
-  polyGrad.addColorStop(1, 'rgba(16, 185, 129, 0.32)');
-  ctx.fillStyle = polyGrad;
+  ctx.fillStyle = 'rgba(124, 58, 237, 0.28)';
   ctx.fill();
-  ctx.strokeStyle = '#2563EB';
+  ctx.strokeStyle = '#7C3AED';
   ctx.lineWidth = 2.4;
   ctx.stroke();
 
-  // 五维顶点圆点 + 外部胶囊标签
-  const labelOffsets = [
-    [0, -96], [100, -28], [66, 92], [-66, 92], [-100, -28]
-  ];
+  const offsets = [[0, -86], [92, -26], [62, 86], [-62, 86], [-92, -26]];
   DIMS.forEach((d, i) => {
     const info = snap.dims[d.key];
-    const ratio = Math.max(0.18, Math.min(1, (info.lit ? info.score : 20) / 100));
-    const [ux, uy] = pt(ratio, i);
-    ctx.beginPath();
-    ctx.arc(ux, uy, 4.2, 0, Math.PI * 2);
-    ctx.fillStyle = info.lit ? d.color : '#94A3B8';
-    ctx.fill();
-    ctx.strokeStyle = '#FFFFFF';
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-
-    const lx = cx + labelOffsets[i][0];
-    const ly = cy + labelOffsets[i][1];
-    drawRoundedRect(ctx, lx - 44, ly - 12, 88, 24, 12);
-    ctx.fillStyle = '#F8FAFC';
-    ctx.fill();
-    ctx.strokeStyle = info.lit ? d.color : '#CBD5E1';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#0F172A';
-    ctx.font = `900 10.5px ${FONT}`;
-    const valStr = info.lit ? `${info.score}分${info.singleTagOnly ? '*' : ''}` : '待亮';
-    ctx.fillText(`${d.short} ${valStr}`, lx, ly + 4);
+    if (info.lit) {
+      const [ux, uy] = pt(Math.max(0.12, info.score / 100), i);
+      ctx.beginPath();
+      ctx.arc(ux, uy, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#7C3AED';
+      ctx.fill();
+    }
+    const lx = cx + offsets[i][0], ly = cy + offsets[i][1];
+    ctx.fillStyle = '#4A148C';
+    ctx.font = `800 11.5px ${FONT}`;
+    ctx.fillText(`${d.label} ${info.lit ? info.score : '未测'}`, lx, ly + 4);
   });
 
-  // 中心分数徽章
-  if (snap.litCount > 0) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, 15, 0, Math.PI * 2);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fill();
-    ctx.strokeStyle = '#2563EB';
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-    ctx.fillStyle = '#0F172A';
-    ctx.font = `900 12px ${FONT}`;
-    ctx.fillText(`${snap.avgScore}`, cx, cy + 4);
-  }
-
-  // 底部简洁数据条与合规声明
-  drawRoundedRect(ctx, 24, 350, W - 48, 34, 10);
-  ctx.fillStyle = '#F8FAFC';
+  drawRoundedRect(ctx, 24, 348, W - 48, 36, 14);
+  ctx.fillStyle = '#EDE9FE';
   ctx.fill();
-  ctx.fillStyle = '#334155';
-  ctx.font = `800 11px ${FONT}`;
-  ctx.fillText(`📖 100卡图鉴已点亮 ${save.tujianCollection.length}/100 · 累计训练 ${save.totalGames || 0} 局`, W / 2, 371);
+  ctx.fillStyle = '#3B1470';
+  ctx.font = `800 11.5px ${FONT}`;
+  ctx.fillText(`图鉴画册已收集 ${save.tujianCollection.length}/100 · 累计训练 ${save.totalGames || 0} 局`, W / 2, 370);
 
-  ctx.fillStyle = '#94A3B8';
-  ctx.font = `700 9.5px ${FONT}`;
-  ctx.fillText('适龄 8+ · 娱乐训练结果，不构成医学评估 · 纯自愿分享零奖励', W / 2, 404);
-  ctx.fillText('* 代表该维度当前仅测过 1 个标签', W / 2, 420);
+  ctx.fillStyle = '#6E6890';
+  ctx.font = `700 10px ${FONT}`;
+  ctx.fillText('适龄 8+ · 娱乐训练结果，不构成医学评估', W / 2, 408);
 
   try {
     document.getElementById('shareCardImg').src = canvas.toDataURL('image/png');
@@ -1523,17 +1251,6 @@ function openShareCardModal(mode = 'eval') {
   openModalWithPause('modalShareCard');
 }
 
-function checkPkFromUrl() {
-  try {
-    const rawPk = new URLSearchParams(window.location.search).get('pk');
-    if (rawPk) {
-      const parsed = PkCodec.decode(rawPk);
-      if (parsed) openPkLandingModal(parsed);
-    }
-  } catch {}
-}
-
 // 启动初始化
-Tracker.track('session_start', { ver: '6.0-r1' });
+Tracker.track('session_start', { ver: '7.0-clay' });
 renderHome();
-checkPkFromUrl();
