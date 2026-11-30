@@ -772,3 +772,170 @@ body { display: flex; justify-content: center; align-items: center; }
 }
 .toast.show { opacity: 1; }
 .disclaimer { font-size: 10.5px; color: var(--text-sub); text-align: center; line-height: 1.4; }
+
+/* =====================================================================
+   V6.2 趣味微情境与《警察抓小偷》专属视觉动效
+   ===================================================================== */
+/* 1. 《警察抓小偷》(复刻视频同款高对比街区棋盘：起点->小偷连贯跑红格->隐匿->警察追捕) */
+.chase-board-wrap {
+  position: relative;
+  width: min(318px, 84vw);
+  height: min(318px, 84vw);
+  background: #FFFFFF;
+  border-radius: 18px;
+  padding: 7px;
+  box-shadow: var(--card-shadow-lg);
+}
+.chase-grid {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  gap: 4px;
+}
+.chase-cell {
+  position: relative;
+  background: #141C2B;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.14s ease, transform 0.10s ease;
+}
+.chase-cell:active { transform: scale(0.95); }
+.chase-cell.thief-lit {
+  background: #F43F5E;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.16);
+}
+.chase-cell.police-step {
+  background: #64748B;
+}
+.chase-cell.route-complete {
+  background: #FB7185;
+  animation: routeWinPulse 0.36s ease;
+}
+@keyframes routeWinPulse {
+  0% { transform: scale(0.94); }
+  55% { transform: scale(1.04); background: #10B981; }
+  100% { transform: scale(1); background: #FB7185; }
+}
+.chase-cell.chase-err {
+  background: #DC2626 !important;
+  animation: cardShake 0.24s ease;
+}
+@keyframes cluePulse {
+  0%, 100% { box-shadow: inset 0 0 0 2px #FBBF24; }
+  50% { box-shadow: inset 0 0 0 4px #FBBF24; background: #293548; }
+}
+.chase-cell.hint-clue {
+  animation: cluePulse 0.9s ease-in-out infinite;
+}
+@keyframes actorBob {
+  0%, 100% { transform: translate(-50%, -50%) translateY(0px) scale(1); }
+  50% { transform: translate(-50%, -50%) translateY(-4px) scale(1.06); }
+}
+.chase-actor {
+  position: absolute;
+  width: 42px;
+  height: 42px;
+  pointer-events: none;
+  z-index: 12;
+  transform: translate(-50%, -50%);
+  transition: left 0.22s cubic-bezier(0.34, 1.28, 0.64, 1), top 0.22s cubic-bezier(0.34, 1.28, 0.64, 1);
+  animation: actorBob 0.34s ease-in-out infinite;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.38));
+}
+.chase-arrest-overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(2px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #FFFFFF;
+  z-index: 18;
+  animation: popInBadge 0.22s ease;
+}
+@keyframes popInBadge {
+  from { opacity: 0; transform: scale(0.86); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* 2. 《抓地鼠》(记忆格·瞬间) 草坪洞穴样式 */
+.burrow-cell {
+  position: relative;
+  background: linear-gradient(180deg, #DCFCE7 0%, #BBF7D0 100%);
+  border-radius: 14px;
+  box-shadow: 0 3px 0 #86EFAC;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+.burrow-cell::before {
+  content: '';
+  position: absolute;
+  bottom: 14%;
+  width: 64%;
+  height: 26%;
+  background: #451A03;
+  border-radius: 50%;
+  opacity: 0.55;
+}
+.burrow-cell .gopher-svg {
+  position: relative;
+  z-index: 2;
+  transform: translateY(115%) scale(0.7);
+  opacity: 0;
+  transition: transform 0.20s cubic-bezier(0.34, 1.45, 0.64, 1), opacity 0.14s ease;
+}
+.burrow-cell.peek .gopher-svg,
+.burrow-cell.caught .gopher-svg {
+  transform: translateY(-4%) scale(1);
+  opacity: 1;
+}
+.burrow-cell.caught {
+  background: linear-gradient(180deg, #FEF08A 0%, #86EFAC 100%);
+  box-shadow: 0 3px 0 #16A34A;
+}
+.burrow-cell.miss {
+  background: #FEE2E2;
+  animation: cardShake 0.22s ease;
+}
+
+/* 3. 通用趣味微情境装饰件（传送带、特工密码屏、情境徽标） */
+.scene-role-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 900;
+}
+@keyframes beltRoll {
+  from { background-position: 0 0; }
+  to { background-position: 28px 0; }
+}
+.conveyor-top-rail {
+  width: 100%;
+  height: 11px;
+  background: repeating-linear-gradient(90deg, #334155 0 10px, #475569 10px 14px);
+  background-size: 28px 100%;
+  animation: beltRoll 0.7s linear infinite;
+  border-bottom: 2px solid #94A3B8;
+}

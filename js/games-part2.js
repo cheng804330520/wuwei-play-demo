@@ -9,17 +9,97 @@
 // 14. 规则变脸 (rule_shift:main，零歧义反馈文案)
 // =====================================================================
 
+// =====================================================================
+// Q版趣味角色矢量精灵（蒙面小偷 / 追捕警察 / 偷吃小地鼠）
+// =====================================================================
+function makeThiefRoleSvg() {
+  return `<svg viewBox="0 0 48 48" width="100%" height="100%">
+    <circle cx="24" cy="22" r="14" fill="#FDE68A" stroke="#1E293B" stroke-width="2.2"/>
+    <path d="M10,19 Q24,7 38,19 Z" fill="#EF4444" stroke="#1E293B" stroke-width="2"/>
+    <rect x="11" y="18" width="26" height="8" rx="4" fill="#0F172A"/>
+    <circle cx="19" cy="22" r="2.1" fill="#FFFFFF"/>
+    <circle cx="29" cy="22" r="2.1" fill="#FFFFFF"/>
+    <path d="M20,29 Q24,32 28,29" stroke="#1E293B" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <circle cx="36" cy="33" r="7" fill="#F59E0B" stroke="#1E293B" stroke-width="1.8"/>
+    <text x="36" y="36" text-anchor="middle" font-size="9" font-weight="900" fill="#78350F">¥</text>
+  </svg>`;
+}
+
+function makePoliceRoleSvg() {
+  return `<svg viewBox="0 0 48 48" width="100%" height="100%">
+    <circle cx="24" cy="24" r="13.5" fill="#FED7AA" stroke="#1E3A8A" stroke-width="2.2"/>
+    <path d="M9,19 L39,19 L35,9 L13,9 Z" fill="#2563EB" stroke="#1E3A8A" stroke-width="2"/>
+    <rect x="8" y="18" width="32" height="4" rx="2" fill="#1E293B"/>
+    <polygon points="24,11 25.5,14 28.8,14.3 26.2,16.4 27,19.5 24,17.8 21,19.5 21.8,16.4 19.2,14.3 22.5,14" fill="#FACC15"/>
+    <circle cx="19" cy="25" r="2.1" fill="#0F172A"/>
+    <circle cx="29" cy="25" r="2.1" fill="#0F172A"/>
+    <path d="M19.5,31 Q24,34.5 28.5,31" stroke="#0F172A" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function makeGopherRoleSvg() {
+  return `<svg class="gopher-svg" viewBox="0 0 48 48" width="80%" height="80%">
+    <ellipse cx="14" cy="15" rx="4.5" ry="5" fill="#92400E"/>
+    <ellipse cx="34" cy="15" rx="4.5" ry="5" fill="#92400E"/>
+    <path d="M12,40 L12,22 A12,12 0 0,1 36,22 L36,40 Z" fill="#B45309" stroke="#78350F" stroke-width="2"/>
+    <ellipse cx="24" cy="28" rx="7.5" ry="5.5" fill="#FDE68A"/>
+    <circle cx="19" cy="21" r="2.1" fill="#0F172A"/>
+    <circle cx="29" cy="21" r="2.1" fill="#0F172A"/>
+    <ellipse cx="24" cy="25.5" rx="2.8" ry="2" fill="#EF4444"/>
+    <rect x="22" y="28" width="4" height="3.8" rx="1" fill="#FFFFFF" stroke="#78350F" stroke-width="1"/>
+  </svg>`;
+}
+
+// 生成不自交的上下左右连贯小偷逃跑路线（DFS回溯法，毫秒级必成功）
+function generateEscapePath(size, targetLen, rng) {
+  const total = size * size;
+  const maxLen = Math.min(total - 1, targetLen);
+  const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+
+  const neighbors = (idx) => {
+    const r = Math.floor(idx / size), c = idx % size;
+    const list = [];
+    for (const [dr, dc] of dirs) {
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < size && nc >= 0 && nc < size) list.push(nr * size + nc);
+    }
+    return seededShuffle(list, rng);
+  };
+
+  const starts = seededShuffle(Array.from({ length: total }, (_, i) => i), rng);
+  for (const s of starts) {
+    const path = [s];
+    const used = new Set([s]);
+    let guard = 0;
+    const dfs = (cur) => {
+      if (path.length >= maxLen) return true;
+      if (guard++ > 600) return false;
+      for (const nxt of neighbors(cur)) {
+        if (used.has(nxt)) continue;
+        used.add(nxt);
+        path.push(nxt);
+        if (dfs(nxt)) return true;
+        path.pop();
+        used.delete(nxt);
+      }
+      return false;
+    };
+    if (dfs(s)) return path;
+  }
+  return Array.from({ length: maxLen }, (_, i) => i);
+}
+
 // ---------------------------------------------------------------------
-// 框架 8：反向口令 (reverse_cmd:main) — 共用 TimedTrialHelper
+// 框架 8：反向口令 · 拳台反闪 (reverse_cmd:main)
 // ---------------------------------------------------------------------
 function runReverseCmd(stage, levelIdx) {
   const tagKey = 'reverse_cmd:main';
   const lvl = Math.max(0, Math.min(5, levelIdx));
   const DIRS = [
-    { id: 0, arrow: '⬆️', word: '上', opp: 1, name: '上' },
-    { id: 1, arrow: '⬇️', word: '下', opp: 0, name: '下' },
-    { id: 2, arrow: '⬅️', word: '左', opp: 3, name: '左' },
-    { id: 3, arrow: '➡️', word: '右', opp: 2, name: '右' }
+    { id: 0, arrow: '⬆️', word: '上晃', opp: 1, name: '上' },
+    { id: 1, arrow: '⬇️', word: '下劈', opp: 0, name: '下' },
+    { id: 2, arrow: '⬅️', word: '左勾拳', opp: 3, name: '左' },
+    { id: 3, arrow: '➡️', word: '右摆拳', opp: 2, name: '右' }
   ];
   const cfgs = [
     { total: 16, limitMs: 2800, mode: 'lr' },
@@ -34,29 +114,32 @@ function runReverseCmd(stage, levelIdx) {
   let attend = 'arrow', timerCtrl = null, locked = true, curAns = 3, curDesc = '';
 
   stage.innerHTML = `
-    <div class="rule-banner" id="rcBanner">箭头指左，你往右滑；永远反着来</div>
+    <div class="rule-banner" id="rcBanner">🥊 拳台反闪：对手往哪边出招，你往【反方向】闪避！</div>
     <div class="hud-bar">
-      <div class="hud-target">进度 <span class="hud-badge" id="rcProg">1/${cfg.total}</span></div>
-      <div style="font-size:13px;font-weight:900;color:#243447" id="rcStat">对 0 · 错 0 · 超时 0</div>
+      <div class="hud-target">回合 <span class="hud-badge" id="rcProg">1/${cfg.total}</span></div>
+      <div style="font-size:13px;font-weight:900;color:#0F172A" id="rcStat">闪成 0 · 被击 0 · 超时 0</div>
     </div>
     <div class="timed-q-shell" id="rcShell" style="touch-action:none">
+      <div class="combo-badge" id="rcCombo" style="display:none">🔥 连闪 ×2</div>
       ${TimedTrialHelper.ringHtml('rc')}
-      <div id="rcStim" style="font-size:52px;font-weight:900;min-height:76px;display:flex;align-items:center;justify-content:center;gap:8px">--</div>
-      <div class="sub-note">可直接在卡片上反方向滑动，或点击下方按键</div>
+      <div class="scene-role-bar" style="margin-bottom:4px">🥊 对手假动作来袭</div>
+      <div id="rcStim" style="font-size:52px;font-weight:900;min-height:72px;display:flex;align-items:center;justify-content:center;gap:8px">--</div>
+      <div class="sub-note">直接在拳台卡上反方向滑动，或点下方闪避键</div>
     </div>
     <div class="dir-pad" id="rcPad">
       <div></div>
-      <button class="choice-btn" id="rcBtn0" style="min-height:48px;font-size:15px;${cfg.mode==='lr'?'opacity:0.25;pointer-events:none':''}">⬆️ 上</button>
+      <button class="choice-btn" id="rcBtn0" style="min-height:48px;font-size:15px;${cfg.mode==='lr'?'opacity:0.25;pointer-events:none':''}">⬆️ 上闪</button>
       <div></div>
-      <button class="choice-btn" id="rcBtn2" style="min-height:48px;font-size:15px">⬅️ 左</button>
-      <button class="choice-btn" id="rcBtn1" style="min-height:48px;font-size:15px;${cfg.mode==='lr'?'opacity:0.25;pointer-events:none':''}">⬇️ 下</button>
-      <button class="choice-btn" id="rcBtn3" style="min-height:48px;font-size:15px">➡️ 右</button>
+      <button class="choice-btn" id="rcBtn2" style="min-height:48px;font-size:15px">⬅️ 左闪</button>
+      <button class="choice-btn" id="rcBtn1" style="min-height:48px;font-size:15px;${cfg.mode==='lr'?'opacity:0.25;pointer-events:none':''}">⬇️ 下蹲</button>
+      <button class="choice-btn" id="rcBtn3" style="min-height:48px;font-size:15px">➡️ 右闪</button>
     </div>
   `;
 
   const shellEl = document.getElementById('rcShell');
   const stimEl = document.getElementById('rcStim');
   const banner = document.getElementById('rcBanner');
+  const comboEl = document.getElementById('rcCombo');
 
   const finishRev = () => {
     isGameInProgress = false;
@@ -64,10 +147,10 @@ function runReverseCmd(stage, levelIdx) {
     if (okCount <= 0) {
       settleTagGame({
         tagKey, levelIdx: lvl, score: 5,
-        metricText: `答对 0/${cfg.total}`,
+        metricText: `闪成 0/${cfg.total}`,
         numericVal: cfg.limitMs, smallerBetter: true, unitText: 'ms',
         ruleText: '正确率为 0 时单局分不高于 10 分',
-        extraBadges: [`答对 0`, `答错 ${wrongCount}`, `超时 ${timeoutCount}`],
+        extraBadges: [`闪成 0`, `失误 ${wrongCount}`, `超时 ${timeoutCount}`],
         rawRecord: { okCount, wrongCount, timeoutCount }
       });
       return;
@@ -80,8 +163,8 @@ function runReverseCmd(stage, levelIdx) {
       tagKey, levelIdx: lvl, score: finalScore,
       metricText: `均 ${avgRt}ms (${okCount}/${cfg.total})`,
       numericVal: avgRt, smallerBetter: true, unitText: 'ms',
-      ruleText: '反向口令：按反方向作答正确率与反应速度计分；答错与超时分开统计',
-      extraBadges: [`答对 ${okCount}`, `答错 ${wrongCount}`, `超时 ${timeoutCount}`],
+      ruleText: '反向口令（拳台反闪）：按反向闪避成功率与反应速度计分',
+      extraBadges: [`闪成 ${okCount}`, `失误 ${wrongCount}`, `超时 ${timeoutCount}`],
       rawRecord: { okCount, wrongCount, timeoutCount, avgRt }
     });
   };
@@ -91,7 +174,11 @@ function runReverseCmd(stage, levelIdx) {
     isGameInProgress = true;
     currentProgressPct = Math.round((qIdx / cfg.total) * 100);
     document.getElementById('rcProg').textContent = `${qIdx + 1}/${cfg.total}`;
-    document.getElementById('rcStat').textContent = `对 ${okCount} · 错 ${wrongCount} · 超时 ${timeoutCount}`;
+    document.getElementById('rcStat').textContent = `闪成 ${okCount} · 被击 ${wrongCount} · 超时 ${timeoutCount}`;
+    if (comboEl) {
+      comboEl.style.display = streakCount >= 2 ? 'inline-flex' : 'none';
+      comboEl.textContent = `🔥 连闪 ×${streakCount}`;
+    }
 
     const rng = makeRoundRng(qIdx + 41);
     const pool = cfg.mode === 'lr' ? [2, 3] : [0, 1, 2, 3];
@@ -99,12 +186,14 @@ function runReverseCmd(stage, levelIdx) {
     curAns = d.opp;
 
     if (cfg.mode === 'lr' || cfg.mode === '4way') {
-      stimEl.textContent = d.arrow;
-      curDesc = `箭头${d.name}（应反选${DIRS[curAns].name}）`;
+      stimEl.innerHTML = `<span style="font-size:38px">🥊</span><span>${d.arrow}</span>`;
+      curDesc = `对手向${d.name}虚晃（应向${DIRS[curAns].name}反闪）`;
     } else if (cfg.mode === 'mix' || cfg.mode === 'bait') {
       const useWord = rng() < 0.45;
-      stimEl.textContent = useWord ? `「${d.word}」` : d.arrow;
-      curDesc = `${useWord ? '文字' : '箭头'}${d.name}（应反选${DIRS[curAns].name}）`;
+      stimEl.innerHTML = useWord
+        ? `<span style="font-size:34px;color:#0F172A">🥊「${d.word}」</span>`
+        : `<span style="font-size:38px">🥊</span><span>${d.arrow}</span>`;
+      curDesc = `对手${d.word}（应向${DIRS[curAns].name}反闪）`;
     } else {
       if (qIdx > 0 && qIdx % 5 === 0) {
         attend = attend === 'arrow' ? 'word' : 'arrow';
@@ -114,9 +203,9 @@ function runReverseCmd(stage, levelIdx) {
       const conflict = DIRS[others[Math.floor(rng() * others.length)] || d.opp];
       const active = attend === 'arrow' ? d : conflict;
       curAns = active.opp;
-      banner.textContent = attend === 'arrow' ? '🔵 看【箭头】滑反方向（忽略文字）' : '🟠 看【汉字】滑反方向（忽略箭头）';
-      stimEl.innerHTML = `<span>${d.arrow}</span><span style="font-size:32px;color:#1A365D">「${conflict.word}」</span>`;
-      curDesc = `${d.arrow}+「${conflict.word}」（应反选${DIRS[curAns].name}）`;
+      banner.textContent = attend === 'arrow' ? '🔵 盯【拳套箭头】反方向闪避（忽略喊招）' : '🟠 听【文字喊招】反方向闪避（忽略箭头）';
+      stimEl.innerHTML = `<span>${d.arrow}</span><span style="font-size:28px;color:#0F172A">「${conflict.word}」</span>`;
+      curDesc = `${d.arrow}+「${conflict.word}」（应向${DIRS[curAns].name}反闪）`;
     }
 
     locked = false;
@@ -131,17 +220,18 @@ function runReverseCmd(stage, levelIdx) {
     const isOk = !isTimeout && dirId === curAns;
 
     if (isOk) {
-      okCount++; rtSum += rt; streakCount++; SoundEngine.ok(streakCount);
+      okCount++; rtSum += rt; streakCount++;
+      SoundEngine.punchDodge();
     } else if (isTimeout) {
       timeoutCount++; streakCount = 0;
-      currentMistakes.push(`第 ${qIdx + 1} 题超时：${curDesc}`);
+      currentMistakes.push(`第 ${qIdx + 1} 招闪避超时：${curDesc}`);
     } else {
       wrongCount++; streakCount = 0; SoundEngine.err();
-      currentMistakes.push(`第 ${qIdx + 1} 题误选${DIRS[dirId]?.name || ''}：${curDesc}`);
+      currentMistakes.push(`第 ${qIdx + 1} 招误向${DIRS[dirId]?.name || ''}闪：${curDesc}`);
     }
 
     qIdx++;
-    document.getElementById('rcStat').textContent = `对 ${okCount} · 错 ${wrongCount} · 超时 ${timeoutCount}`;
+    document.getElementById('rcStat').textContent = `闪成 ${okCount} · 被击 ${wrongCount} · 超时 ${timeoutCount}`;
     const chosenBtn = dirId >= 0 ? document.getElementById(`rcBtn${dirId}`) : null;
     const rightBtn = document.getElementById(`rcBtn${curAns}`);
     TimedTrialHelper.showFeedback({
@@ -169,59 +259,229 @@ function runReverseCmd(stage, levelIdx) {
 }
 
 // ---------------------------------------------------------------------
-// 框架 9：记忆格 (memory_grid: instant | path)
-// 独立换算表（路径更高）+ 路径轨迹线流动视觉 + 位置错与顺序错分开统计
+// 框架 9：记忆格
+// - path: 《👮 警察抓小偷 🦹》（100%还原参考视频：无连线、无数字，小偷从「开始」连贯跑至「结束」后隐去痕迹，警察沿原路追捕归案！）
+// - instant: 《🐹 抓地鼠》（多只地鼠同时从草坪洞口探头，缩回后凭瞬间记忆全揪出来）
 // ---------------------------------------------------------------------
 function runMemoryGrid(stage, tagId, levelIdx) {
   const isPath = tagId === 'path';
   const tagKey = `memory_grid:${tagId}`;
   const lvl = Math.max(0, Math.min(5, levelIdx));
-  const cfgs = [
-    { size: 3, baseCount: 3, rounds: 3, ms: isPath ? 780 : 1750 },
-    { size: 4, baseCount: 4, rounds: 3, ms: isPath ? 660 : 1550 },
-    { size: 4, baseCount: 5, rounds: 3, ms: isPath ? 560 : 1350 },
-    { size: 5, baseCount: 6, rounds: 3, ms: isPath ? 480 : 1180 },
-    { size: 5, baseCount: 7, rounds: 4, ms: isPath ? 420 : 1050 },
-    { size: 6, baseCount: 8, rounds: 4, ms: isPath ? 380 : 950 }
+
+  if (isPath) {
+    // 视频同款《警察抓小偷》关卡梯度
+    const pathCfgs = [
+      { size: 3, baseLen: 4, rounds: 3, stepMs: 480 },
+      { size: 4, baseLen: 5, rounds: 3, stepMs: 420 },
+      { size: 4, baseLen: 6, rounds: 3, stepMs: 370 },
+      { size: 5, baseLen: 7, rounds: 3, stepMs: 330 },
+      { size: 5, baseLen: 8, rounds: 4, stepMs: 300 },
+      { size: 6, baseLen: 9, rounds: 4, stepMs: 270 }
+    ];
+    const cfg = pathCfgs[lvl];
+    let round = 0, totalOk = 0, posErr = 0, orderErr = 0;
+    isGameInProgress = true;
+
+    stage.innerHTML = `
+      <div class="rule-banner" id="mgBanner">🦹 小偷正在逃跑，盯紧他走过的每一格！</div>
+      <div class="hud-bar">
+        <div class="hud-target" id="mgPrompt">小偷逃窜中…</div>
+        <div style="font-size:13px;font-weight:900;color:#2563EB" id="mgRound">追缉 ${round + 1}/${cfg.rounds}</div>
+      </div>
+      <div class="chase-board-wrap" id="chaseWrap">
+        <div class="chase-grid" id="chaseGrid" style="grid-template-columns:repeat(${cfg.size}, 1fr);grid-template-rows:repeat(${cfg.size}, 1fr)"></div>
+        <div class="chase-actor" id="chaseActor" style="display:none"></div>
+      </div>
+    `;
+
+    const wrap = document.getElementById('chaseWrap');
+    const grid = document.getElementById('chaseGrid');
+    const actor = document.getElementById('chaseActor');
+
+    const moveActorToCell = (idx, roleHtml) => {
+      if (!actor) return;
+      const r = Math.floor(idx / cfg.size), c = idx % cfg.size;
+      const xPct = ((c + 0.5) / cfg.size) * 100;
+      const yPct = ((r + 0.5) / cfg.size) * 100;
+      if (roleHtml) actor.innerHTML = roleHtml;
+      actor.style.display = 'block';
+      actor.style.left = xPct + '%';
+      actor.style.top = yPct + '%';
+    };
+
+    const runChaseRound = () => {
+      wrap.querySelectorAll('.chase-arrest-overlay').forEach(n => n.remove());
+      document.getElementById('mgRound').textContent = `追缉 ${round + 1}/${cfg.rounds}`;
+      const rng = makeRoundRng(round * 37 + 19);
+      const pathLen = Math.min(cfg.size * cfg.size - 2, cfg.baseLen + round);
+      const targets = generateEscapePath(cfg.size, pathLen, rng);
+      const startCellIdx = targets[0];
+      const endCellIdx = targets[targets.length - 1];
+
+      let phase = 'present';
+      let picked = [];
+      let stepMissCount = 0;
+
+      grid.innerHTML = '';
+      const cells = [];
+      const fontSz = cfg.size >= 6 ? '11px' : (cfg.size === 5 ? '12.5px' : '14px');
+
+      for (let i = 0; i < cfg.size * cfg.size; i++) {
+        const cell = document.createElement('div');
+        cell.className = 'chase-cell';
+        cell.style.fontSize = fontSz;
+        cell.onclick = () => {
+          if (phase !== 'recall') return;
+          if (picked.includes(i)) return;
+
+          // 兼容玩家第一步点「开始」格，或直接点「开始」相邻的第2格（两种直觉操作都自然顺畅通过！）
+          let matchedIndices = null;
+          if (picked.length === 0 && i === targets[0]) {
+            matchedIndices = [targets[0]];
+          } else if (picked.length === 0 && targets.length > 1 && i === targets[1]) {
+            matchedIndices = [targets[0], targets[1]];
+          } else if (targets[picked.length] === i) {
+            matchedIndices = [i];
+          }
+
+          if (matchedIndices) {
+            stepMissCount = 0;
+            cells.forEach(cl => cl.classList.remove('hint-clue'));
+            matchedIndices.forEach(mIdx => {
+              picked.push(mIdx);
+              totalOk++;
+              cells[mIdx].classList.add('police-step');
+            });
+            streakCount++;
+            SoundEngine.policeStep(picked.length - 1);
+            moveActorToCell(picked[picked.length - 1], makePoliceRoleSvg());
+
+            const rem = targets.length - picked.length;
+            if (rem > 0) {
+              document.getElementById('mgPrompt').innerHTML = `👮 紧追不舍！还差 <span class="hud-badge">${rem}</span> 步到终点`;
+            } else {
+              // 抵达「结束」格，全路线亮起庆祝抓获！
+              phase = 'caught';
+              SoundEngine.arrestSuccess();
+              targets.forEach(tIdx => {
+                cells[tIdx].classList.remove('police-step');
+                cells[tIdx].classList.add('route-complete');
+              });
+
+              const ov = document.createElement('div');
+              ov.className = 'chase-arrest-overlay';
+              ov.innerHTML = `<div style="font-size:38px">👮‍♂️🔗🦹</div><div style="font-size:17px;font-weight:900">咔嚓！抓捕归案！</div>`;
+              wrap.appendChild(ov);
+
+              round++;
+              currentProgressPct = Math.round((round / cfg.rounds) * 100);
+              if (round >= cfg.rounds) {
+                isGameInProgress = false;
+                addTimeout(() => {
+                  const totalErr = posErr + orderErr;
+                  const totalClicks = totalOk + totalErr;
+                  const acc = totalClicks > 0 ? (totalOk / totalClicks) : 0;
+                  const finalScore = totalOk === 0 ? 6 : interpolateTable(acc, SCORE_CONFIG.memoryTables.path);
+                  settleTagGame({
+                    tagKey, levelIdx: lvl, score: finalScore,
+                    metricText: `抓获 ${cfg.rounds} 轮 (错${totalErr})`,
+                    numericVal: Math.round(acc * 1000) - totalErr,
+                    smallerBetter: false, unitText: '分',
+                    ruleText: '记忆格·警察抓小偷：按完整追捕路线准确率计分（系数1.15已计入换算表）',
+                    extraBadges: [`准确率 ${Math.round(acc * 100)}%`, `偏离路线 ${posErr}次`, `跳步失误 ${orderErr}次`],
+                    rawRecord: { acc, totalOk, posErr, orderErr }
+                  });
+                }, 680);
+              } else {
+                document.getElementById('mgPrompt').textContent = '✓ 成功抓获！准备追缉下一个小偷…';
+                addTimeout(runChaseRound, 780);
+              }
+            }
+          } else {
+            streakCount = 0;
+            stepMissCount++;
+            SoundEngine.err();
+            if (targets.includes(i)) {
+              orderErr++;
+              currentMistakes.push(`第 ${round + 1} 轮追捕跳步：提前点了后面的落脚点`);
+            } else {
+              posErr++;
+              currentMistakes.push(`第 ${round + 1} 轮追捕走偏：小偷没经过该街区`);
+            }
+            cell.classList.add('chase-err');
+            addTimeout(() => cell.classList.remove('chase-err'), 240);
+            // 同一格连续走错2次时闪烁脚印微光线索，防止卡死挫败
+            if (stepMissCount >= 2) {
+              const needIdx = picked.length === 0 ? targets[0] : targets[picked.length];
+              if (cells[needIdx]) cells[needIdx].classList.add('hint-clue');
+            }
+          }
+        };
+        grid.appendChild(cell);
+        cells.push(cell);
+      }
+
+      // 第一幕：小偷从「开始」一格格连贯跑向「结束」（无连线、无数字，完全对齐视频！）
+      document.getElementById('mgBanner').textContent = '🦹 小偷正在逃跑，盯紧他踩亮的路线！';
+      document.getElementById('mgPrompt').textContent = `记住小偷逃跑的 ${targets.length} 格路线`;
+      cells[startCellIdx].textContent = '开始';
+
+      let step = 0;
+      const runThiefStep = () => {
+        if (step < targets.length) {
+          const cIdx = targets[step];
+          cells[cIdx].classList.add('thief-lit');
+          moveActorToCell(cIdx, makeThiefRoleSvg());
+          SoundEngine.stepRun(step);
+          step++;
+          addTimeout(runThiefStep, cfg.stepMs);
+        } else {
+          // 逃到终点稍作停留后隐去全部中间红格，仅留黑白高对比「开始」与「结束」
+          addTimeout(() => {
+            actor.style.display = 'none';
+            cells.forEach(c => c.classList.remove('thief-lit'));
+            cells[startCellIdx].textContent = '开始';
+            cells[endCellIdx].textContent = '结束';
+            phase = 'recall';
+            document.getElementById('mgBanner').textContent = '👮 轮到警察追捕：从「开始」沿原路点到「结束」！';
+            document.getElementById('mgPrompt').innerHTML = `请从 <span class="hud-badge">开始</span> 沿原路线抓到 <span class="hud-badge">结束</span>`;
+          }, 420);
+        }
+      };
+      runThiefStep();
+    };
+
+    runChaseRound();
+    return;
+  }
+
+  // 分支 2：《🐹 抓地鼠》(memory_grid:instant)
+  const instCfgs = [
+    { size: 3, baseCount: 3, rounds: 3, ms: 1650 },
+    { size: 4, baseCount: 4, rounds: 3, ms: 1500 },
+    { size: 4, baseCount: 5, rounds: 3, ms: 1350 },
+    { size: 5, baseCount: 6, rounds: 3, ms: 1180 },
+    { size: 5, baseCount: 7, rounds: 4, ms: 1050 },
+    { size: 6, baseCount: 8, rounds: 4, ms: 950 }
   ];
-  const cfg = cfgs[lvl];
-  let round = 0, totalOk = 0, posErr = 0, orderErr = 0;
+  const cfg = instCfgs[lvl];
+  let round = 0, totalOk = 0, posErr = 0;
   isGameInProgress = true;
 
   stage.innerHTML = `
-    <div class="rule-banner">${TAG_MAP[tagKey].goalText}</div>
+    <div class="rule-banner">🐹 记住同时探头偷吃的小地鼠洞口，缩回后全揪出来！</div>
     <div class="hud-bar">
-      <div class="hud-target" id="mgPrompt">准备记忆…</div>
-      <div style="font-size:13px;font-weight:900;color:#1C7ED6" id="mgRound">第 1/${cfg.rounds} 轮</div>
+      <div class="hud-target" id="mgPrompt">小地鼠探头中…</div>
+      <div style="font-size:13px;font-weight:900;color:#16A34A" id="mgRound">第 1/${cfg.rounds} 波</div>
     </div>
-    <div class="board-wrap" id="mgWrap">
-      <svg id="mgPathSvg" viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4"></svg>
+    <div class="board-wrap" id="mgWrap" style="background:#ECFDF5">
       <div class="grid-board" id="mgBoard" style="grid-template-columns:repeat(${cfg.size}, 1fr)"></div>
     </div>
   `;
 
   const board = document.getElementById('mgBoard');
-  const svg = document.getElementById('mgPathSvg');
-
-  const cellCenterPct = (idx) => {
-    const r = Math.floor(idx / cfg.size), c = idx % cfg.size;
-    return [((c + 0.5) / cfg.size) * 100, ((r + 0.5) / cfg.size) * 100];
-  };
-
-  const drawTrajectory = (indices, countToDraw) => {
-    if (!svg || !isPath) return;
-    let lines = '';
-    for (let k = 1; k < countToDraw; k++) {
-      const [x1, y1] = cellCenterPct(indices[k - 1]);
-      const [x2, y2] = cellCenterPct(indices[k]);
-      lines += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#7950F2" stroke-width="2.2" stroke-dasharray="3 2" stroke-linecap="round" opacity="0.82"/>`;
-    }
-    svg.innerHTML = lines;
-  };
-
-  const runRound = () => {
-    svg.innerHTML = '';
-    document.getElementById('mgRound').textContent = `第 ${round + 1}/${cfg.rounds} 轮`;
+  const runGopherRound = () => {
+    document.getElementById('mgRound').textContent = `第 ${round + 1}/${cfg.rounds} 波`;
     const rng = makeRoundRng(round + 21);
     const count = Math.min(cfg.size * cfg.size - 2, cfg.baseCount + round);
     const all = seededShuffle(Array.from({ length: cfg.size * cfg.size }, (_, i) => i), rng);
@@ -232,107 +492,68 @@ function runMemoryGrid(stage, tagId, levelIdx) {
     const cells = [];
     for (let i = 0; i < cfg.size * cfg.size; i++) {
       const c = document.createElement('div');
-      c.className = 'grid-cell';
-      c.style.fontSize = cfg.size >= 6 ? '15px' : cfg.size === 5 ? '18px' : '22px';
+      c.className = 'burrow-cell';
+      c.innerHTML = makeGopherRoleSvg();
       c.onclick = () => {
         if (phase !== 'recall' || picked.includes(i)) return;
-        const ok = isPath ? targets[picked.length] === i : targets.includes(i);
-        if (ok) {
+        if (targets.includes(i)) {
           picked.push(i);
           totalOk++;
           streakCount++;
-          SoundEngine.ok(streakCount);
-          c.classList.add('done');
-          if (isPath) {
-            c.textContent = picked.length;
-            drawTrajectory(picked, picked.length);
-          }
+          SoundEngine.gopherPop(true);
+          c.classList.add('caught');
+          if (typeof spawnPopParticles === 'function') spawnPopParticles(c, '#16A34A');
           const rem = targets.length - picked.length;
           if (rem > 0) {
-            document.getElementById('mgPrompt').innerHTML = isPath
-              ? `请点第 <span class="hud-badge">${picked.length + 1}</span> 步`
-              : `还差 <span class="hud-badge">${rem}</span> 格`;
+            document.getElementById('mgPrompt').innerHTML = `已揪出 ${picked.length} 只，还藏着 <span class="hud-badge">${rem}</span> 只`;
           } else {
             phase = 'between';
             round++;
             currentProgressPct = Math.round((round / cfg.rounds) * 100);
             if (round >= cfg.rounds) {
               isGameInProgress = false;
-              const totalErr = posErr + orderErr;
-              const totalClicks = totalOk + totalErr;
+              const totalClicks = totalOk + posErr;
               const acc = totalClicks > 0 ? (totalOk / totalClicks) : 0;
-              // 直接查 PDF 第 11 页各自独立换算表（系数差已体现在两张表中，不再二次相乘！）
-              const table = isPath ? SCORE_CONFIG.memoryTables.path : SCORE_CONFIG.memoryTables.instant;
-              const finalScore = totalOk === 0 ? 6 : interpolateTable(acc, table);
-              const badges = isPath
-                ? [`正确率 ${Math.round(acc * 100)}%`, `位置错 ${posErr}次`, `顺序错 ${orderErr}次`]
-                : [`正确率 ${Math.round(acc * 100)}%`, `点错 ${posErr}次`];
+              const finalScore = totalOk === 0 ? 6 : interpolateTable(acc, SCORE_CONFIG.memoryTables.instant);
               settleTagGame({
                 tagKey, levelIdx: lvl, score: finalScore,
-                metricText: `${Math.round(acc * 100)}% (错${totalErr})`,
-                numericVal: Math.round(acc * 1000) - totalErr,
+                metricText: `揪出 ${totalOk} 只 (错${posErr})`,
+                numericVal: Math.round(acc * 1000) - posErr,
                 smallerBetter: false, unitText: '分',
-                ruleText: isPath
-                  ? '记忆格·路径：采用路径独立换算表（系数1.15已计入表内），分开统计位置错与顺序错'
-                  : '记忆格·瞬间：采用瞬间换算表（系数1.00），按总点击正确率计分',
-                extraBadges: badges,
-                rawRecord: { acc, totalOk, posErr, orderErr }
+                ruleText: '记忆格·抓地鼠：按瞬间位置记忆准确率计分（系数 1.00）',
+                extraBadges: [`准确率 ${Math.round(acc * 100)}%`, `空洞误抓 ${posErr}次`],
+                rawRecord: { acc, totalOk, posErr }
               });
             } else {
               SoundEngine.roundClear();
-              document.getElementById('mgPrompt').textContent = '✓ 本轮完成！进入下一轮';
-              addTimeout(runRound, 650);
+              document.getElementById('mgPrompt').textContent = '✓ 全数揪出！下一波地鼠来袭…';
+              addTimeout(runGopherRound, 650);
             }
           }
         } else {
           streakCount = 0;
+          posErr++;
           SoundEngine.err();
-          if (isPath && targets.includes(i)) {
-            orderErr++;
-            currentMistakes.push(`第 ${round + 1} 轮顺序错：第 ${picked.length + 1} 步提前点了后面步骤的格子`);
-          } else {
-            posErr++;
-            currentMistakes.push(`第 ${round + 1} 轮位置错：点到了未亮过的格子`);
-          }
-          c.classList.add('error');
-          addTimeout(() => c.classList.remove('error'), 240);
+          currentMistakes.push(`第 ${round + 1} 波误抓了空洞穴`);
+          c.classList.add('miss');
+          addTimeout(() => c.classList.remove('miss'), 240);
         }
       };
       board.appendChild(c);
       cells.push(c);
     }
 
-    if (!isPath) {
-      document.getElementById('mgPrompt').innerHTML = `记住亮起的 <span class="hud-badge">${count}</span> 个蓝色格子`;
-      targets.forEach(idx => cells[idx].classList.add('lit'));
-      addTimeout(() => {
-        cells.forEach(c => c.classList.remove('lit'));
-        phase = 'recall';
-        document.getElementById('mgPrompt').innerHTML = `请点出刚才亮过的 <span class="hud-badge">${count}</span> 格`;
-      }, cfg.ms);
-    } else {
-      document.getElementById('mgPrompt').textContent = `看清轨迹先后顺序 1 → ${count}`;
-      let step = 0;
-      const showStep = () => {
-        cells.forEach(c => { c.classList.remove('lit-path'); c.textContent = ''; });
-        if (step < targets.length) {
-          SoundEngine.click();
-          cells[targets[step]].classList.add('lit-path');
-          cells[targets[step]].textContent = step + 1;
-          drawTrajectory(targets, step + 1);
-          step++;
-          addTimeout(showStep, cfg.ms);
-        } else {
-          svg.innerHTML = '';
-          phase = 'recall';
-          document.getElementById('mgPrompt').innerHTML = `按顺序点第 <span class="hud-badge">1</span> 步`;
-        }
-      };
-      showStep();
-    }
+    document.getElementById('mgPrompt').innerHTML = `盯紧探头的 <span class="hud-badge">${count}</span> 只小地鼠！`;
+    SoundEngine.gopherPop(false);
+    targets.forEach(idx => cells[idx].classList.add('peek'));
+    addTimeout(() => {
+      cells.forEach(c => c.classList.remove('peek'));
+      phase = 'recall';
+      document.getElementById('mgPrompt').innerHTML = `快把刚才探头的 <span class="hud-badge">${count}</span> 只地鼠揪出来！`;
+    }, cfg.ms);
   };
 
-  runRound();
+  runGopherRound();
 }
 
 // ---------------------------------------------------------------------
@@ -349,10 +570,10 @@ function runReverseSpan(stage, levelIdx) {
   isGameInProgress = true;
 
   stage.innerHTML = `
-    <div class="rule-banner" id="rsBanner">记住这串数字，等下要倒着输入</div>
+    <div class="rule-banner" id="rsBanner">🔐 记住闪过的特工电报码，等下【倒着拨号】开金库！</div>
     <div class="hud-bar">
-      <div class="hud-target" id="rsStatus">准备记忆…</div>
-      <div style="font-size:13px;font-weight:900;color:#1C7ED6" id="rsRound">第 1/${totalRounds} 轮</div>
+      <div class="hud-target" id="rsStatus">截获电报中…</div>
+      <div style="font-size:13px;font-weight:900;color:#2563EB" id="rsRound">密码锁 1/${totalRounds}</div>
     </div>
     <div class="digit-slots" id="rsSlots"></div>
     <div class="numpad" id="rsPad">
@@ -388,8 +609,8 @@ function runReverseSpan(stage, levelIdx) {
     const expected = seq.slice().reverse();
     let input = [], phase = 'present';
 
-    document.getElementById('rsRound').textContent = `第 ${round + 1}/${totalRounds} 轮`;
-    document.getElementById('rsStatus').textContent = `记住 ${len} 位数字（稍后从右往左倒输）`;
+    document.getElementById('rsRound').textContent = `密码锁 ${round + 1}/${totalRounds}`;
+    document.getElementById('rsStatus').textContent = `📡 记住 ${len} 位电报码（稍后从右往左倒拨）`;
     SoundEngine.setDucking(true); // 记忆阶段自动压低BGM 50%，消除听觉干扰
     renderBoxes(seq, false, len);
     pad.style.opacity = '0.35';
@@ -397,6 +618,7 @@ function runReverseSpan(stage, levelIdx) {
 
     onDigitTap = (n) => {
       if (phase !== 'recall') return;
+      SoundEngine.safeDial();
       input.push(n);
       const pos = input.length - 1;
       if (n === expected[pos]) { streakCount++; SoundEngine.ok(streakCount); }
@@ -440,7 +662,7 @@ function runReverseSpan(stage, levelIdx) {
       phase = 'recall';
       SoundEngine.setDucking(false);
       renderBoxes([], true, len);
-      document.getElementById('rsStatus').textContent = '⬅️ 现在请按【倒序】依次点击数字';
+      document.getElementById('rsStatus').textContent = '🔐 现在请【从右往左倒序】拨入密码解锁！';
       pad.style.opacity = '1';
       pad.style.pointerEvents = 'auto';
     }, showMs);
@@ -475,10 +697,10 @@ function runCardMatch(stage, levelIdx) {
   isGameInProgress = true;
 
   stage.innerHTML = `
-    <div class="rule-banner" id="cmBanner">翻两张牌，记住位置，配成一对</div>
+    <div class="rule-banner" id="cmBanner">🎁 掀开两个惊喜盲盒，记住位置凑成同款一对！</div>
     <div class="hud-bar">
-      <div class="hud-target">配对 <span class="hud-badge" id="cmProg">0/${cfg.pairs}</span> <span style="font-size:12px" id="cmFlip">翻0次</span></div>
-      <div class="hud-timer" id="cmTimer">预看中</div>
+      <div class="hud-target">已凑齐 <span class="hud-badge" id="cmProg">0/${cfg.pairs}</span> <span style="font-size:12px" id="cmFlip">掀0次</span></div>
+      <div class="hud-timer" id="cmTimer">透视预看</div>
     </div>
     <div class="flip-board" id="cmBoard" style="grid-template-columns:repeat(${cfg.cols}, 1fr)"></div>
   `;
@@ -487,7 +709,7 @@ function runCardMatch(stage, levelIdx) {
   const setFace = (c, open) => {
     if (c.matched) { c.el.className = 'flip-card open matched'; c.el.textContent = c.icon; }
     else if (open) { c.el.className = 'flip-card open'; c.el.textContent = c.icon; }
-    else { c.el.className = 'flip-card'; c.el.textContent = '✦'; }
+    else { c.el.className = 'flip-card'; c.el.textContent = '🎁'; }
   };
 
   deck.forEach((icon, idx) => {
@@ -617,9 +839,8 @@ const TujianStore = (() => {
 TujianStore.load().catch(() => {});
 
 function runTujianQuiz(stage, tagId, levelIdx) {
-  const tagKey = `tujian_quiz:${tagId}`;
+  const tagKey = 'tujian_quiz:main';
   const lvl = Math.max(0, Math.min(5, levelIdx));
-  const catLabel = TujianStore.catName(tagId);
   const cfgs = [
     { sec: 22, count: 4 },
     { sec: 18, count: 5 },
@@ -630,40 +851,28 @@ function runTujianQuiz(stage, tagId, levelIdx) {
   ];
   const cfg = cfgs[lvl];
 
-  stage.innerHTML = `<div class="rule-banner">正在加载「${catLabel}」图鉴卡片…</div>`;
+  stage.innerHTML = `<div class="rule-banner">🕵️ 正在调取现场插画卷宗…</div>`;
 
   TujianStore.load().then(allCards => {
-    const pool = allCards.filter(c => c.category === catLabel);
     const rng = makeRoundRng(lvl + 7);
     const isPkMode = typeof sessionCtx !== 'undefined' && sessionCtx && sessionCtx.type === 'pk';
     const randFn = isPkMode ? rng : Math.random;
 
+    // 不做分类限制，直接从 100 张全图库纯随机不重复抽取！
     let roundCards = [];
     if (isPkMode) {
-      roundCards = seededShuffle(pool.length >= cfg.count ? pool : allCards, rng).slice(0, cfg.count);
+      roundCards = seededShuffle(allCards, rng).slice(0, cfg.count);
     } else {
       if (!Array.isArray(save.tujianRecentIds)) save.tujianRecentIds = [];
-      // 若100张全库剩余未出卡不足本局所需，仅保留最近20张防紧邻复现，开启新一轮100卡洗牌池
       let recentSet = new Set(save.tujianRecentIds);
-      const totalUnseen = allCards.filter(c => !recentSet.has(c.id));
-      if (totalUnseen.length < cfg.count) {
+      let unseenAll = allCards.filter(c => !recentSet.has(c.id));
+      // 满 100 张全抽完一轮后，仅保留最近 20 张防紧邻撞车，开启新一轮 100 卡洗牌
+      if (unseenAll.length < cfg.count) {
         save.tujianRecentIds = save.tujianRecentIds.slice(-20);
         recentSet = new Set(save.tujianRecentIds);
+        unseenAll = allCards.filter(c => !recentSet.has(c.id));
       }
-      // 优先抽当前分类中未出过的卡；若当前分类20张已全抽完，自动从全库未出过的卡中补齐，确保连续20局0重复！
-      const unseenInCat = seededShuffle(pool.filter(c => !recentSet.has(c.id)), randFn);
-      if (unseenInCat.length >= cfg.count) {
-        roundCards = unseenInCat.slice(0, cfg.count);
-      } else {
-        const unseenOthers = seededShuffle(allCards.filter(c => c.category !== catLabel && !recentSet.has(c.id)), randFn);
-        const oldestFallback = allCards.slice().sort((a, b) => save.tujianRecentIds.indexOf(a.id) - save.tujianRecentIds.indexOf(b.id));
-        const merged = [...unseenInCat, ...unseenOthers];
-        for (const fb of oldestFallback) {
-          if (merged.length >= cfg.count) break;
-          if (!merged.some(m => m.id === fb.id)) merged.push(fb);
-        }
-        roundCards = merged.slice(0, cfg.count);
-      }
+      roundCards = seededShuffle(unseenAll, randFn).slice(0, cfg.count);
       const pickedIds = roundCards.map(c => c.id);
       save.tujianRecentIds = save.tujianRecentIds.filter(id => !pickedIds.includes(id)).concat(pickedIds);
       persistSave();
@@ -724,21 +933,21 @@ function runTujianQuiz(stage, tagId, levelIdx) {
 
       stage.innerHTML = `
         <div class="hud-bar">
-          <div class="hud-target">看图记忆 <span class="hud-badge">${rIdx + 1}/${roundCards.length}</span></div>
-          <div style="font-size:13px;font-weight:900;color:#243447" id="tjSecLeft">软计时 ${cfg.sec}s</div>
+          <div class="hud-target">🕵️ 现场勘察 <span class="hud-badge">${rIdx + 1}/${roundCards.length}</span></div>
+          <div style="font-size:13px;font-weight:900;color:#0F172A" id="tjSecLeft">观察 ${cfg.sec}s</div>
         </div>
         <div class="tj-card-box">
           <div class="tj-img-wrap">
             <img src="${card.imgUrl}" alt="${card.title}" />
           </div>
           <div style="padding:8px 11px;text-align:left">
-            <div style="font-size:15px;font-weight:900;color:#1A365D">${card.id}. ${card.title}</div>
-            <div style="font-size:12px;font-weight:700;color:#475569;margin-top:2px;line-height:1.4">💡 ${card.knowledge}</div>
+            <div style="font-size:15px;font-weight:900;color:#0F172A">${card.id}. ${card.title} <span style="font-size:11px;color:#64748B">· ${card.category}</span></div>
+            <div style="font-size:12px;font-weight:700;color:#475569;margin-top:2px;line-height:1.4">💡 线索：${card.knowledge}</div>
           </div>
         </div>
         <div class="tj-soft-bar"><div class="tj-soft-fill" id="tjSoftFill" style="width:100%"></div></div>
-        <div class="sub-note">记住数量、颜色、位置与状态（时间走完自动翻面，不扣分）</div>
-        <button class="btn btn-primary" style="width:100%;max-width:334px;padding:12px;font-size:15px" id="tjReadyBtn">记好了，翻面答题 →</button>
+        <div class="sub-note">记住画面数量、颜色、位置与细节（软计时走完自动合上卷宗，不扣分）</div>
+        <button class="btn btn-primary" style="width:100%;max-width:334px;padding:12px;font-size:15px" id="tjReadyBtn">🕵️ 记好了，合上卷宗破案 →</button>
       `;
 
       const startV = GameClock.now();
@@ -867,12 +1076,12 @@ function runTujianQuiz(stage, tagId, levelIdx) {
 
         settleTagGame({
           tagKey, levelIdx: lvl, score: finalScore,
-          metricText: `答对 ${right}/${roundCards.length} 题`,
+          metricText: `破案 ${right}/${roundCards.length} 题`,
           numericVal: right, smallerBetter: false, unitText: '题',
-          ruleText: `图鉴问答·${catLabel}：纯凭图细节与可验证知识作答（系数 ×1.05），答对卡片自动收入 100 卡图鉴`,
+          ruleText: `图鉴问答（纯随机100卡库）：凭现场细节与可验证线索四选一破案（系数 ×1.05），答对永久点亮图鉴`,
           extraBadges: [
             `细节题 ${detOk}/${det.length}`,
-            `知识题 ${knowOk}/${know.length}`,
+            `线索题 ${knowOk}/${know.length}`,
             `图鉴已集 ${save.tujianCollection.length}/100`
           ],
           rawRecord: { right, total: roundCards.length, detOk, knowOk, newLitCount }
@@ -1007,18 +1216,19 @@ function runSeqGrid(stage, tagId, levelIdx) {
   const fontSz = cols === 3 ? '28px' : cols === 4 ? '24px' : cols === 5 ? '20px' : '16px';
   const isRev = tagId === 'reverse';
 
+  const roleLabel = tagId === 'schulte' ? '🚨 拆弹引线' : (tagId === 'alt' ? '🔑 双频密码' : '🚀 倒数点火');
   stage.innerHTML = `
     <div class="rule-banner">${TAG_MAP[tagKey].goalText}</div>
     <div class="hud-bar">
-      <div class="hud-target">当前请点 <span class="hud-badge" id="sgNext" style="background:${isRev ? '#D97706' : '#2E7CD6'}">${seq[0]}</span> <span style="font-size:12px" id="sgErr">错 0</span></div>
+      <div class="hud-target">${roleLabel} · 请点 <span class="hud-badge" id="sgNext" style="background:${isRev ? '#D97706' : '#2563EB'}">${seq[0]}</span> <span style="font-size:12px" id="sgErr">错 0</span></div>
       <div class="hud-timer" id="sgTimer">0.00s</div>
     </div>
     <div class="board-wrap ${isRev ? 'rev-star-theme' : ''}">
       <div class="grid-board" id="sgBoard" style="grid-template-columns:repeat(${cols}, 1fr)"></div>
       <div class="board-overlay" id="sgOverlay">
-        <div style="font-size:16px;font-weight:900;color:#243447">${TAG_MAP[tagKey].fullTitle} · L${lvl + 1}</div>
-        <div style="font-size:13px;font-weight:800;color:#475569">${isRev ? `点击开始后先演示倒序方向 ${count} → ${count - 1} → … → 1` : `共 ${seq.length} 步 · 点错不前进只记一次错`}</div>
-        <button class="btn btn-primary" style="font-size:16px;padding:11px 30px" id="sgStartBtn">开始挑战</button>
+        <div style="font-size:16px;font-weight:900;color:#0F172A">${roleLabel} · L${lvl + 1}</div>
+        <div style="font-size:13px;font-weight:800;color:#475569">${isRev ? `开始后先金光预演倒数方向 ${count} → ${count - 1} → … → 1` : `共 ${seq.length} 步 · 点错不中断只记一次失误`}</div>
+        <button class="btn btn-primary" style="font-size:16px;padding:11px 30px" id="sgStartBtn">开始行动 →</button>
       </div>
     </div>
   `;
@@ -1200,13 +1410,13 @@ function runRuleShift(stage, levelIdx) {
   isGameInProgress = true;
 
   stage.innerHTML = `
-    <div class="rule-banner" id="rsMsg">${cfg.explicitFirst ? '开局已知规则：当前按【颜色】配对（连对后会悄悄变规则）' : '第1轮起：当前先按【颜色】配对，之后规则会悄悄变'}</div>
+    <div class="rule-banner" id="rsMsg">${cfg.explicitFirst ? '🛸 外星飞船初始暗号：当前按【颜色】配对（连对后会悄悄切换暗号）' : '🛸 第1轮起：先按【颜色】对暗号，之后外星飞船会悄悄换维度'}</div>
     <div class="hud-bar">
-      <div class="hud-target">题号 <span class="hud-badge" id="rsIdx">1/${cfg.total}</span></div>
-      <div style="font-size:13px;font-weight:900;color:#0F172A" id="rsShiftTxt">规则切换 0 次</div>
+      <div class="hud-target">波次 <span class="hud-badge" id="rsIdx">1/${cfg.total}</span></div>
+      <div style="font-size:13px;font-weight:900;color:#0F172A" id="rsShiftTxt">暗号切换 0 次</div>
     </div>
     <div class="wcst-target" id="rsTargetBox">
-      <span class="wcst-target-tag">📌 参照目标牌</span>
+      <span class="wcst-target-tag">🛸 外星参照母牌</span>
       <div id="rsTargetSvg" style="display:flex;gap:6px;align-items:center;justify-content:center;min-height:30px"></div>
     </div>
     <div class="wcst-grid" id="rsGrid"></div>

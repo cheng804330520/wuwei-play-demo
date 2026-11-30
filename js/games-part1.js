@@ -92,15 +92,15 @@ function runDiscTap(stage, tagId, levelIdx) {
     let samples = [], falseStarts = 0, state = 'idle', signalAt = 0, attempt = 0;
 
     stage.innerHTML = `
-      <div class="rule-banner">${cfg.decoyProb > 0 ? (cfg.dual ? '圆盘变绿或变蓝马上点 · 紫色云影别点' : '圆盘变绿马上点 · 紫色云影别点') : '圆盘变绿，马上点它（变绿前点算抢跑）'}</div>
+      <div class="rule-banner">${cfg.decoyProb > 0 ? (cfg.dual ? '📸 流星变绿或变蓝瞬间按快门 · 紫色星云别按' : '📸 流星变绿瞬间按快门抓拍 · 紫色星云别按') : '📸 极光流星变绿闪现，瞬间按快门抓拍（提前按算废片）'}</div>
       <div class="hud-bar">
-        <div class="hud-target">有效轮次 <span class="hud-badge" id="dtProg">0/${cfg.rounds}</span></div>
-        <div class="hud-timer" id="dtErrTxt">抢跑/误点 0</div>
+        <div class="hud-target">成功抓拍 <span class="hud-badge" id="dtProg">0/${cfg.rounds}</span></div>
+        <div class="hud-timer" id="dtErrTxt">废片/误拍 0</div>
       </div>
       <div class="reaction-pad" id="dtPad">
-        <div style="font-size:34px" id="dtIco">✨</div>
-        <div style="font-size:21px;font-weight:900" id="dtMain">点击开始</div>
-        <div style="font-size:12px;opacity:0.9" id="dtSub">共 ${cfg.rounds} 轮取中位数</div>
+        <div style="font-size:36px" id="dtIco">🔭</div>
+        <div style="font-size:21px;font-weight:900" id="dtMain">开启取景器</div>
+        <div style="font-size:12px;opacity:0.9" id="dtSub">抓拍 ${cfg.rounds} 颗流星取中位数</div>
       </div>
       <div class="stat-pills-row" id="dtSlots"></div>
     `;
@@ -115,19 +115,19 @@ function runDiscTap(stage, tagId, levelIdx) {
     const renderSamples = () => {
       const box = document.getElementById('dtSlots');
       if (!box) return;
-      box.innerHTML = samples.map((ms, i) => `<span class="stat-chip">#${i + 1} ${ms}ms</span>`).join('');
+      box.innerHTML = samples.map((ms, i) => `<span class="stat-chip">📸#${i + 1} ${ms}ms</span>`).join('');
     };
 
     const startRound = () => {
       isGameInProgress = true;
       state = 'waiting';
-      setVisual('', '🌙', '等待变绿…', '未变色前千万别点');
+      setVisual('', '🌌', '静候流星…', '流星未出现前别按快门');
       const rng = makeRoundRng(samples.length * 19 + (attempt++));
       addTimeout(() => {
         if (state !== 'waiting') return;
         if (cfg.decoyProb > 0 && rng() < cfg.decoyProb) {
           state = 'decoy';
-          setVisual('', '☁️', '干扰色别点', '稍等自动散去');
+          setVisual('', '☁️', '星云伪影别拍', '稍等自动散去');
           pad.style.background = '#6D28D9';
           addTimeout(() => {
             if (state === 'decoy') { pad.style.background = ''; startRound(); }
@@ -138,7 +138,7 @@ function runDiscTap(stage, tagId, levelIdx) {
           signalAt = GameClock.now();
           SoundEngine.signal();
           const blue = cfg.dual && rng() < 0.5;
-          setVisual(blue ? 'go-blue' : 'go-green', blue ? '💎' : '🟢', '点！', '立即点击');
+          setVisual(blue ? 'go-blue' : 'go-green', blue ? '💎' : '🌠', '咔嚓抓拍！', '立即按下快门');
         }
       }, 900 + Math.floor(rng() * 1750));
     };
@@ -157,9 +157,9 @@ function runDiscTap(stage, tagId, levelIdx) {
         falseStarts++;
         streakCount = 0;
         SoundEngine.err();
-        document.getElementById('dtErrTxt').textContent = `抢跑/误点 ${falseStarts}`;
-        currentMistakes.push(`第 ${samples.length + 1} 轮${wasDecoy ? '误点紫色干扰' : '变绿前抢跑'}（本轮作废重测）`);
-        setVisual('early-warn', '⚠️', wasDecoy ? '点到干扰色！' : '抢跑作废！', '点圆盘重测本轮');
+        document.getElementById('dtErrTxt').textContent = `废片/误拍 ${falseStarts}`;
+        currentMistakes.push(`第 ${samples.length + 1} 拍${wasDecoy ? '误拍紫色星云' : '流星未出提前按快门'}（重拍）`);
+        setVisual('early-warn', '⚠️', wasDecoy ? '拍到星云伪影！' : '提前按废片！', '轻点取景器重拍本轮');
         return;
       }
       if (state === 'go') {
@@ -168,12 +168,12 @@ function runDiscTap(stage, tagId, levelIdx) {
           falseStarts++;
           SoundEngine.err();
           state = 'between';
-          document.getElementById('dtErrTxt').textContent = `抢跑/误点 ${falseStarts}`;
-          setVisual('early-warn', '⚠️', '提前盲点作废', '看清变绿再点');
+          document.getElementById('dtErrTxt').textContent = `废片/误拍 ${falseStarts}`;
+          setVisual('early-warn', '⚠️', '提前盲按废片', '看清流星再抓拍');
           return;
         }
         streakCount++;
-        SoundEngine.ok(streakCount);
+        SoundEngine.shutterSnap();
         samples.push(rt);
         currentProgressPct = Math.round((samples.length / cfg.rounds) * 100);
         document.getElementById('dtProg').textContent = `${samples.length}/${cfg.rounds}`;
@@ -232,16 +232,16 @@ function runDiscTap(stage, tagId, levelIdx) {
     let phase = 'idle', curType = 'go', shownAt = 0, acted = false, bTimer = null;
 
     stage.innerHTML = `
-      <div class="rule-banner">绿圆就点，红叉千万别点（误点红叉一次扣 8 分）</div>
+      <div class="rule-banner">🎁 掉绿空投秒抢 · 💣 出红炸弹千万收手别碰（碰炸弹扣8分）</div>
       <div class="hud-bar">
-        <div class="hud-target">节拍 <span class="hud-badge" id="hbProg">0/${cfg.beats}</span></div>
-        <div class="hud-timer" id="hbErr">误点 0 次</div>
+        <div class="hud-target">空投波次 <span class="hud-badge" id="hbProg">0/${cfg.beats}</span></div>
+        <div class="hud-timer" id="hbErr">误碰炸弹 0 次</div>
       </div>
       <div class="signal-frame">
         <div class="reaction-pad" id="hbPad" style="width:190px;height:190px">
-          <div style="font-size:44px;line-height:1" id="hbIco">🚦</div>
-          <div style="font-size:20px;font-weight:900" id="hbTxt">点击开始</div>
-          <div style="font-size:12px;opacity:0.9" id="hbSub">信号灯已就绪</div>
+          <div style="font-size:44px;line-height:1" id="hbIco">🪂</div>
+          <div style="font-size:20px;font-weight:900" id="hbTxt">点击接空投</div>
+          <div style="font-size:12px;opacity:0.9" id="hbSub">空投舱已就绪</div>
         </div>
       </div>
     `;
@@ -303,14 +303,14 @@ function runDiscTap(stage, tagId, levelIdx) {
         shownAt = GameClock.now();
         if (curType === 'go') {
           pad.className = 'reaction-pad go-green';
-          ico.textContent = '●';
-          txt.textContent = '点！';
-          sub.textContent = '绿圆通行';
+          ico.textContent = '🎁';
+          txt.textContent = '抢空投！';
+          sub.textContent = '安全补给箱';
         } else {
           pad.className = 'reaction-pad nogo-red';
-          ico.textContent = '✕';
-          txt.textContent = '忍住！';
-          sub.textContent = '红叉别点';
+          ico.textContent = '💣';
+          txt.textContent = '别碰炸弹！';
+          sub.textContent = '立刻收手';
           SoundEngine.holdStopTone();
         }
         bTimer = addTimeout(() => {
@@ -405,16 +405,22 @@ function runBinaryJudge(stage, tagId, levelIdx) {
   let ruleRunLeft = Math.max(3, 6 - Math.floor(lvl / 2));
   let timerCtrl = null, locked = true;
 
+  const roleBadgeTxt = tagId === 'math' ? '🧾 收银闪电验算'
+    : tagId === 'compare' ? '💎 宝石能量挑大颗'
+    : tagId === 'stroop' ? '🎨 调色大师验墨色'
+    : '🚪 检票口门牌分流';
+
   stage.innerHTML = `
     <div class="rule-banner" id="bjRuleBanner">${goal}</div>
     <div class="hud-bar">
-      <div class="hud-target">题号 <span class="hud-badge" id="bjProg">1/${totalQ}</span></div>
+      <div class="hud-target">关卡 <span class="hud-badge" id="bjProg">1/${totalQ}</span></div>
       <div style="font-size:13px;font-weight:900;color:#0F172A" id="bjStat">对 0 · 错 0 · 超时 0</div>
     </div>
     <div class="timed-q-shell" id="bjShell">
       <div class="combo-badge" id="bjCombo" style="display:none">COMBO ×2</div>
       ${TimedTrialHelper.ringHtml('bj')}
-      <div id="bjQuestionBody" style="min-height:98px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px"></div>
+      <div class="scene-role-bar" style="margin-bottom:4px">${roleBadgeTxt}</div>
+      <div id="bjQuestionBody" style="min-height:90px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px"></div>
     </div>
     <div id="bjChoicesWrap" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%;max-width:336px"></div>
   `;
@@ -744,12 +750,12 @@ function runQuickSort(stage, levelIdx) {
   isGameInProgress = true;
 
   stage.innerHTML = `
-    <div class="rule-banner" id="qsRule">东西掉下来，左滑进左筐，右滑进右筐</div>
+    <div class="rule-banner" id="qsRule">📦 王牌分拣流水线：物资滑落，左拨进左箱，右拨进右箱！</div>
     <div class="hud-bar">
       <div class="hud-target">净分拣 <span class="hud-badge" id="qsNet">0</span> <span style="font-size:12px" id="qsErr">错0·漏0</span></div>
       <div class="hud-timer" id="qsTime">${cfg.durSec}s</div>
     </div>
-    <div class="sort-stage" id="qsStage"></div>
+    <div class="sort-stage" id="qsStage"><div class="conveyor-top-rail"></div></div>
     <div class="sort-baskets">
       <button class="sort-basket" id="qsLeft"></button>
       <button class="sort-basket alt" id="qsRight"></button>
@@ -964,9 +970,9 @@ function runFindDiff(stage, tagId, levelIdx) {
   isGameInProgress = true;
 
   stage.innerHTML = `
-    <div class="rule-banner">找出一群里唯一不一样的那个</div>
+    <div class="rule-banner">🕵️ 侦探放大镜：一眼揪出队列里唯一露出破绽的伪装卧底！</div>
     <div class="hud-bar">
-      <div class="hud-target">已找对 <span class="hud-badge" id="fdOk">0</span> <span style="font-size:12px;color:#B91C1C" id="fdErr">点错 0 次</span></div>
+      <div class="hud-target">揪出卧底 <span class="hud-badge" id="fdOk">0</span> <span style="font-size:12px;color:#B91C1C" id="fdErr">误抓 0 次</span></div>
       <div class="hud-timer" id="fdTimer">${durSec}s</div>
     </div>
     <div class="board-wrap"><div class="grid-board" id="fdBoard"></div></div>
@@ -1013,8 +1019,9 @@ function runFindDiff(stage, tagId, levelIdx) {
           rounds++;
           streakCount++;
           SoundEngine.ok(streakCount);
+          spawnPopParticles(c, '#10B981');
           document.getElementById('fdOk').textContent = rounds;
-          renderRound();
+          addTimeout(renderRound, 70);
         } else {
           errors++;
           streakCount = 0;
@@ -1105,10 +1112,10 @@ function runShellGame(stage, levelIdx) {
   isGameInProgress = true;
 
   stage.innerHTML = `
-    <div class="rule-banner">盯住藏着骰子的杯子，洗完牌指出它</div>
+    <div class="rule-banner">🎩 街头魔术秀：盯紧藏着幸运红骰的魔术杯，换完位掀开它！</div>
     <div class="hud-bar">
-      <div class="hud-target" id="shPrompt">第 1/${cfg.rounds} 轮 · 盯紧红骰子</div>
-      <button class="btn btn-outline" id="shReplayBtn" style="padding:4px 10px;font-size:12px" disabled>🔄 重看洗牌 (1)</button>
+      <div class="hud-target" id="shPrompt">第 1/${cfg.rounds} 幕 · 盯紧红骰子</div>
+      <button class="btn btn-outline" id="shReplayBtn" style="padding:4px 10px;font-size:12px" disabled>🔄 慢放重看 (1)</button>
     </div>
     <div class="shell-stage" id="shStage"><div class="shell-table-line"></div></div>
   `;
@@ -1285,9 +1292,9 @@ function runSymbolScan(stage, levelIdx) {
   isGameInProgress = true;
 
   stage.innerHTML = `
-    <div class="rule-banner">把所有目标符号都点掉，别点错</div>
+    <div class="rule-banner">🛒 寻宝大扫除：把货架上的指定目标宝贝全扫进篮子，别拿错！</div>
     <div class="hud-bar">
-      <div class="hud-target">目标 <span class="hud-badge" id="ssBadge" style="font-size:18px">--</span> <span style="font-size:12px" id="ssRem">剩0</span></div>
+      <div class="hud-target">本屏寻宝 <span class="hud-badge" id="ssBadge" style="font-size:18px">--</span> <span style="font-size:12px" id="ssRem">剩0</span></div>
       <div class="hud-timer" id="ssTimer">${durSec}s</div>
     </div>
     <div class="board-wrap"><div class="grid-board" id="ssBoard" style="grid-template-columns:repeat(${cfg.cols}, 1fr)"></div></div>
@@ -1407,10 +1414,10 @@ function runPinNeedle(stage, levelIdx) {
   const cfg = cfgs[lvl];
 
   stage.innerHTML = `
-    <div class="rule-banner">把针插进转盘的空隙，别碰到别的针</div>
+    <div class="rule-banner">🌍 星球插旗挑战：看准小行星旋转空隙发射信号旗，别撞上已有旗帜！</div>
     <div class="hud-bar">
-      <div class="hud-target">还需插入 <span class="hud-badge" id="pnRem">${cfg.target}</span> 针</div>
-      <div style="font-size:12.5px;font-weight:800;color:#243447">${cfg.rev ? '⚠️ 会周期反转' : '轻点画布发射'}</div>
+      <div class="hud-target">待插信号旗 <span class="hud-badge" id="pnRem">${cfg.target}</span> 面</div>
+      <div style="font-size:12.5px;font-weight:800;color:#0F172A">${cfg.rev ? '⚠️ 星球会反转自转' : '🚀 轻点星盘发射'}</div>
     </div>
     <canvas id="pnCanvas" style="width:268px;height:276px;background:#fff;border-radius:18px;box-shadow:0 4px 14px rgba(15,23,42,0.06);cursor:pointer"></canvas>
   `;
@@ -1440,23 +1447,38 @@ function runPinNeedle(stage, levelIdx) {
     }
 
     ctx.clearRect(0, 0, 268, 276);
-    const cx = 134, cy = 106, r = 36, len = 68;
+    const cx = 134, cy = 106, r = 38, len = 66;
+    // 外圈星轨虚线环
+    ctx.strokeStyle = '#E2E8F0';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(cx, cy, r + len, 0, Math.PI * 2); ctx.stroke();
+
     attached.forEach(a => {
       const rad = ((a + angle) * Math.PI) / 180;
       const x2 = cx + Math.cos(rad) * (r + len), y2 = cy + Math.sin(rad) * (r + len);
-      ctx.strokeStyle = '#1A365D'; ctx.lineWidth = 2.6;
+      ctx.strokeStyle = '#1E293B'; ctx.lineWidth = 2.6;
       ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x2, y2); ctx.stroke();
-      ctx.fillStyle = '#E5484D';
-      ctx.beginPath(); ctx.arc(x2, y2, 5.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#EF4444';
+      ctx.beginPath(); ctx.arc(x2, y2, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#FDE047';
+      ctx.beginPath(); ctx.arc(x2, y2, 2.2, 0, Math.PI * 2); ctx.fill();
     });
-    ctx.fillStyle = '#2E7CD6'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    // 蓝色星球本体 + 陨石坑细节
+    const pGrad = ctx.createRadialGradient(cx - 10, cy - 10, 6, cx, cy, r);
+    pGrad.addColorStop(0, '#60A5FA');
+    pGrad.addColorStop(1, '#1D4ED8');
+    ctx.fillStyle = pGrad;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.beginPath(); ctx.arc(cx - 12, cy - 11, 7, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = '#fff'; ctx.font = '900 20px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(`${cfg.target - inserted}`, cx, cy);
 
-    ctx.strokeStyle = 'rgba(34,181,115,0.35)'; ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = 'rgba(16,185,129,0.42)'; ctx.setLineDash([4, 4]);
     ctx.beginPath(); ctx.moveTo(134, 244); ctx.lineTo(134, 210); ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = '#1FA968'; ctx.beginPath(); ctx.arc(134, 252, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#10B981'; ctx.beginPath(); ctx.arc(134, 252, 8.5, 0, Math.PI * 2); ctx.fill();
 
     if (!dead) addRaf(draw);
   };
@@ -1486,7 +1508,7 @@ function runPinNeedle(stage, levelIdx) {
       attached.push(local);
       inserted++;
       streakCount++;
-      SoundEngine.ok(streakCount);
+      SoundEngine.knifeHit();
       document.getElementById('pnRem').textContent = cfg.target - inserted;
       currentProgressPct = Math.round((inserted / cfg.target) * 100);
       if (inserted >= cfg.target) {

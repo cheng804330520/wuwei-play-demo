@@ -46,18 +46,52 @@ const Tracker = (() => {
   };
 })();
 
-// 2. WebAudio 声学与震动引擎（V6.1：三态场景BGM + 300ms动态闪避Ducking + 五声音阶连击 + 柔和木鱼错音 + Tick-Tock紧迫秒表）
+// 2. 录音棚级 WebAudio 声学与震动引擎
+// （V6.2：零抖动前瞻音序器 + 立体声厅堂混响 Convolver + 物理泛音木琴/毛毡钢琴合成 + 趣味情境专属音效库）
 const SoundEngine = (() => {
-  let ctx = null, masterOut = null, bgmBus = null, bgmTimer = null, bgmStep = 0;
+  let ctx = null, masterOut = null, dryBus = null, wetBus = null, bgmBus = null, noiseBuf = null;
+  let lookaheadTimer = null, nextNoteTime = 0, bgmStep = 0;
   let bgmEnabled = localStorage.getItem('pf_bgm') !== '0';
   let sfxEnabled = localStorage.getItem('pf_sfx') !== '0';
   let vibEnabled = localStorage.getItem('pf_vib') !== '0';
   let currentScene = 'home'; // 'home' | 'fast' | 'calm'
   let ducked = false;
-  const REF_AMP = 0.28;
+  const REF_AMP = 0.26;
   const dbToAmp = (db) => REF_AMP * Math.pow(10, db / 20);
   const activeVoices = {};
-  const PENTATONIC = [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50]; // C5 D5 E5 G5 A5 C6
+  const PENTATONIC = [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50, 1174.66, 1318.51];
+  const XYLO_MAJOR = [523.25, 587.33, 659.25, 698.46, 783.99, 880.00, 987.77, 1046.50, 1174.66, 1318.51, 1396.91, 1567.98];
+
+  function buildImpulseAndNoise(c) {
+    try {
+      const sr = c.sampleRate || 44100;
+      // 1.15s 温暖立体声房间脉冲混响（消除干涩电子味，赋予真实木琴/钢琴空气感）
+      const irLen = Math.floor(sr * 1.15);
+      const ir = c.createBuffer(2, irLen, sr);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = ir.getChannelData(ch);
+        let lp = 0;
+        for (let i = 0; i < irLen; i++) {
+          const t = i / irLen;
+          const env = Math.pow(1 - t, 2.8);
+          const white = Math.random() * 2 - 1;
+          lp = lp * 0.68 + white * 0.32;
+          data[i] = lp * env * 0.55;
+        }
+      }
+      const conv = c.createConvolver();
+      conv.buffer = ir;
+
+      // 0.28s 物理瞬态噪声源（用于木槌敲击、快门咔嚓、拳风闪避、沙锤律动）
+      const nLen = Math.floor(sr * 0.28);
+      noiseBuf = c.createBuffer(1, nLen, sr);
+      const nd = noiseBuf.getChannelData(0);
+      for (let i = 0; i < nLen; i++) nd[i] = Math.random() * 2 - 1;
+      return conv;
+    } catch {
+      return null;
+    }
+  }
 
   function ensureCtx() {
     if (!ctx) {
@@ -65,11 +99,34 @@ const SoundEngine = (() => {
       if (!AC) return null;
       ctx = new AC();
       const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -14; comp.knee.value = 12; comp.ratio.value = 4;
+      comp.threshold.value = -15; comp.knee.value = 14; comp.ratio.value = 3.5;
       comp.connect(ctx.destination);
-      masterOut = comp;
+
+      const warmFilter = ctx.createBiquadFilter();
+      warmFilter.type = 'lowpass';
+      warmFilter.frequency.value = 4600;
+      warmFilter.Q.value = 0.5;
+      warmFilter.connect(comp);
+
+      dryBus = ctx.createGain();
+      dryBus.gain.value = 0.80;
+      dryBus.connect(warmFilter);
+
+      masterOut = ctx.createGain();
+      masterOut.gain.value = 1.0;
+      masterOut.connect(dryBus);
+
+      const conv = buildImpulseAndNoise(ctx);
+      if (conv) {
+        wetBus = ctx.createGain();
+        wetBus.gain.value = 0.26;
+        masterOut.connect(conv);
+        conv.connect(wetBus);
+        wetBus.connect(warmFilter);
+      }
+
       bgmBus = ctx.createGain();
-      bgmBus.gain.value = ducked ? 0.5 : 1.0;
+      bgmBus.gain.value = ducked ? 0.45 : 1.0;
       bgmBus.connect(masterOut);
     }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
@@ -84,72 +141,209 @@ const SoundEngine = (() => {
     } catch {}
   }
 
-  function playVoice(tag, freq, durSec, type, dbOffset, delaySec = 0, slideTo = null) {
+  // 支持精确绝对时间戳 atTime 调度的多泛音物理乐器发声器
+  function playInstrument({ dest, freq, dur, db, atTime, timbre = 'marimba', slideTo = null, tag = 'sfx' }) {
     const c = ensureCtx();
-    if (!c || !masterOut) return;
+    if (!c || !masterOut || !freq || freq <= 0) return;
     if (tag !== 'bgm') {
       const cur = activeVoices[tag] || 0;
-      if (cur >= 4) return;
+      if (cur >= 6) return;
       activeVoices[tag] = cur + 1;
-      setTimeout(() => { activeVoices[tag] = Math.max(0, (activeVoices[tag] || 1) - 1); }, (delaySec + durSec) * 1000 + 25);
+      setTimeout(() => { activeVoices[tag] = Math.max(0, (activeVoices[tag] || 1) - 1); }, dur * 1000 + 60);
     }
-    const amp = dbToAmp(dbOffset);
-    const now = c.currentTime + delaySec;
-    const osc = c.createOscillator();
-    const gain = c.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
-    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + durSec);
-    const attack = tag === 'bgm' && currentScene === 'calm' ? Math.min(0.18, durSec * 0.35) : Math.min(0.012, durSec * 0.2);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(amp, now + attack);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
-    osc.connect(gain);
-    gain.connect(tag === 'bgm' && bgmBus ? bgmBus : masterOut);
-    osc.start(now); osc.stop(now + durSec + 0.018);
+    const t0 = Math.max(c.currentTime, atTime || c.currentTime);
+    const amp = dbToAmp(db);
+    const out = dest || masterOut;
+
+    // 基频振荡器
+    const osc1 = c.createOscillator();
+    const g1 = c.createGain();
+    osc1.type = timbre === 'pad' || timbre === 'piano' || timbre === 'bass' ? 'sine' : 'triangle';
+    osc1.frequency.setValueAtTime(freq, t0);
+    if (slideTo) osc1.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), t0 + dur);
+
+    const attack = timbre === 'pad' ? Math.min(0.24, dur * 0.35)
+      : timbre === 'piano' ? 0.010
+      : timbre === 'bass' ? 0.014
+      : 0.005;
+
+    g1.gain.setValueAtTime(0.0001, t0);
+    g1.gain.linearRampToValueAtTime(amp, t0 + attack);
+    g1.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc1.connect(g1);
+    g1.connect(out);
+    osc1.start(t0);
+    osc1.stop(t0 + dur + 0.02);
+
+    // 真实乐器泛音层：马林巴 4倍频瞬态木腔共鸣 / 毛毡钢琴 2倍频+3倍频温暖泛音 / 钢片琴清亮泛音
+    if (timbre === 'marimba' || timbre === 'xylo') {
+      const osc2 = c.createOscillator();
+      const g2 = c.createGain();
+      osc2.type = 'sine';
+      osc2.frequency.setValueAtTime(freq * (timbre === 'xylo' ? 3 : 4), t0);
+      const hDur = Math.min(dur * 0.38, 0.065);
+      g2.gain.setValueAtTime(0.0001, t0);
+      g2.gain.linearRampToValueAtTime(amp * (timbre === 'xylo' ? 0.32 : 0.24), t0 + 0.003);
+      g2.gain.exponentialRampToValueAtTime(0.0001, t0 + hDur);
+      osc2.connect(g2);
+      g2.connect(out);
+      osc2.start(t0);
+      osc2.stop(t0 + hDur + 0.015);
+    } else if (timbre === 'piano' || timbre === 'celesta') {
+      const osc2 = c.createOscillator();
+      const g2 = c.createGain();
+      osc2.type = 'triangle';
+      osc2.frequency.setValueAtTime(freq * 2, t0);
+      const hDur = dur * (timbre === 'celesta' ? 0.65 : 0.45);
+      g2.gain.setValueAtTime(0.0001, t0);
+      g2.gain.linearRampToValueAtTime(amp * (timbre === 'celesta' ? 0.26 : 0.16), t0 + 0.006);
+      g2.gain.exponentialRampToValueAtTime(0.0001, t0 + hDur);
+      osc2.connect(g2);
+      g2.connect(out);
+      osc2.start(t0);
+      osc2.stop(t0 + hDur + 0.02);
+    }
   }
 
-  // 主页/休息区：76 BPM 温暖 Rhodes 电钢琴分解和弦
-  const HOME_NOTES = [261.63, 329.63, 392.00, 493.88, 349.23, 440.00, 523.25, 440.00, 293.66, 349.23, 440.00, 523.25, 392.00, 329.63, 293.66, 246.94];
-  const HOME_BASS  = [130.81, 130.81, 174.61, 174.61, 146.83, 146.83, 196.00, 196.00];
-  // 高频快判/分拣/划消：84 BPM 轻快马林巴木琴律动
-  const FAST_MARIMBA = [392.00, 523.25, 587.33, 659.25, 523.25, 783.99, 659.25, 523.25, 440.00, 523.25, 659.25, 783.99, 587.33, 523.25, 440.00, 392.00];
-  const FAST_BASS    = [196.00, 261.63, 220.00, 196.00];
-  // 深度记忆/图鉴看图：极简空灵呼吸音垫（零旋律干扰）
-  const CALM_PADS    = [[261.63, 392.00], [293.66, 440.00], [329.63, 493.88], [349.23, 523.25]];
+  // 物理噪声瞬态（沙锤、快门、翻牌纸张声、拳风闪避）
+  function playNoiseBurst({ dest, atTime, dur = 0.045, filterType = 'bandpass', freq = 2400, q = 1.8, db = -14 }) {
+    const c = ensureCtx();
+    if (!c || !noiseBuf) return;
+    const t0 = Math.max(c.currentTime, atTime || c.currentTime);
+    const src = c.createBufferSource();
+    src.buffer = noiseBuf;
+    const flt = c.createBiquadFilter();
+    flt.type = filterType;
+    flt.frequency.setValueAtTime(freq, t0);
+    flt.Q.value = q;
+    const g = c.createGain();
+    const amp = dbToAmp(db);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(amp, t0 + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(flt);
+    flt.connect(g);
+    g.connect(dest || masterOut);
+    src.start(t0);
+    src.stop(t0 + dur + 0.01);
+  }
 
-  function getSceneIntervalMs() {
-    if (currentScene === 'fast') return 357; // ~84 BPM 8th
-    if (currentScene === 'calm') return 920; // 慢呼吸环境音垫
-    return 395; // ~76 BPM 8th
+  // ===================================================================
+  // 三套高品质长乐句编曲（彻底告别单调滴滴声，带呼吸留白、和声铺底与轻打击乐）
+  // ===================================================================
+  // 1) 主页/大厅：温暖咖啡馆毛毡钢琴 + 八音盒清亮泛音（Cmaj9 -> Am9 -> Fmaj7 -> G13，32拍循环）
+  const HOME_CHORDS = [
+    [261.63, 329.63, 392.00, 493.88], // Cmaj7
+    [220.00, 261.63, 329.63, 392.00], // Am7
+    [174.61, 261.63, 349.23, 440.00], // Fmaj7
+    [196.00, 293.66, 349.23, 493.88]  // G7
+  ];
+  const HOME_MEL = [
+    659.25, 0, 783.99, 659.25, 587.33, 0, 523.25, 0,
+    523.25, 0, 659.25, 523.25, 493.88, 0, 440.00, 0,
+    523.25, 587.33, 659.25, 0, 783.99, 0, 880.00, 659.25,
+    783.99, 0, 659.25, 587.33, 523.25, 0, 0, 0
+  ];
+
+  // 2) 闯关/动作（警察抓小偷、分拣、快判等）：任天堂风轻快玫瑰木马林巴 + 拨弦贝斯 + 轻沙锤（32拍丰富旋律）
+  const FAST_MEL = [
+    523.25, 659.25, 783.99, 0, 880.00, 783.99, 659.25, 523.25,
+    587.33, 0, 659.25, 783.99, 587.33, 0, 493.88, 0,
+    523.25, 659.25, 783.99, 1046.50, 880.00, 0, 783.99, 659.25,
+    587.33, 659.25, 783.99, 587.33, 523.25, 0, 392.00, 0
+  ];
+  const FAST_BASS = [
+    130.81, 0, 196.00, 0, 164.81, 0, 196.00, 0,
+    146.83, 0, 220.00, 0, 196.00, 0, 246.94, 0,
+    130.81, 0, 196.00, 0, 174.61, 0, 220.00, 0,
+    146.83, 0, 196.00, 0, 130.81, 0, 196.00, 0
+  ];
+
+  // 3) 侦探看图/深度记忆：空灵温暖电钢和声垫 + 偶发水晶泛音（绝不干扰记忆编码）
+  const CALM_CHORDS = [
+    [293.66, 440.00, 523.25], // Dm7
+    [196.00, 392.00, 493.88], // Gmaj
+    [261.63, 392.00, 493.88], // Cmaj7
+    [220.00, 329.63, 493.88]  // Am9
+  ];
+  const CALM_BELLS = [0, 783.99, 0, 659.25, 0, 880.00, 0, 587.33];
+
+  function getStepSec() {
+    if (currentScene === 'fast') return 0.22; // ~136 BPM 轻快8分音符
+    if (currentScene === 'calm') return 0.85; // 舒缓深呼吸节拍
+    return 0.29; // ~103 BPM 咖啡馆惬意律动
+  }
+
+  function scheduleBgmStep(step, time) {
+    if (!bgmBus) return;
+    if (currentScene === 'home') {
+      const idx = step % 32;
+      if (idx % 8 === 0) {
+        const chord = HOME_CHORDS[(idx >> 3) % HOME_CHORDS.length];
+        playInstrument({ dest: bgmBus, freq: chord[0] * 0.5, dur: 1.5, db: -16.5, atTime: time, timbre: 'bass', tag: 'bgm' });
+        chord.forEach((f, ci) => {
+          playInstrument({ dest: bgmBus, freq: f, dur: 1.35, db: -19.5, atTime: time + ci * 0.025, timbre: 'piano', tag: 'bgm' });
+        });
+      }
+      const mel = HOME_MEL[idx];
+      if (mel > 0) {
+        playInstrument({ dest: bgmBus, freq: mel, dur: 0.46, db: -14.8, atTime: time, timbre: 'celesta', tag: 'bgm' });
+      }
+    } else if (currentScene === 'fast') {
+      const idx = step % 32;
+      const mel = FAST_MEL[idx];
+      const bass = FAST_BASS[idx];
+      if (mel > 0) {
+        playInstrument({ dest: bgmBus, freq: mel, dur: 0.26, db: -13.8, atTime: time, timbre: 'marimba', tag: 'bgm' });
+      }
+      if (bass > 0) {
+        playInstrument({ dest: bgmBus, freq: bass, dur: 0.28, db: -15.2, atTime: time, timbre: 'bass', tag: 'bgm' });
+      }
+      // 极轻柔木质沙锤律动
+      if (idx % 2 === 1) {
+        playNoiseBurst({ dest: bgmBus, atTime: time, dur: 0.032, filterType: 'highpass', freq: 5200, q: 0.8, db: -25 });
+      }
+    } else {
+      const idx = step % 8;
+      if (idx % 2 === 0) {
+        const chord = CALM_CHORDS[(idx >> 1) % CALM_CHORDS.length];
+        chord.forEach(f => {
+          playInstrument({ dest: bgmBus, freq: f, dur: 1.65, db: -20.5, atTime: time, timbre: 'pad', tag: 'bgm' });
+        });
+      }
+      const bell = CALM_BELLS[idx];
+      if (bell > 0) {
+        playInstrument({ dest: bgmBus, freq: bell, dur: 0.95, db: -19.0, atTime: time + 0.12, timbre: 'celesta', tag: 'bgm' });
+      }
+    }
   }
 
   function startBgmLoop() {
     stopBgmLoop();
     if (!bgmEnabled) return;
-    bgmTimer = setInterval(() => {
-      if (!bgmEnabled || !ctx || ctx.state !== 'running' || GameClock.isPaused()) return;
-      if (currentScene === 'fast') {
-        const note = FAST_MARIMBA[bgmStep % FAST_MARIMBA.length];
-        playVoice('bgm', note, 0.16, 'triangle', -13.0);
-        if (bgmStep % 4 === 0) playVoice('bgm', FAST_BASS[(bgmStep >> 2) % FAST_BASS.length], 0.22, 'sine', -14.5);
-      } else if (currentScene === 'calm') {
-        const pair = CALM_PADS[bgmStep % CALM_PADS.length];
-        playVoice('bgm', pair[0], 0.82, 'sine', -17.5);
-        playVoice('bgm', pair[1], 0.78, 'sine', -19.0, 0.08);
-      } else {
-        const note = HOME_NOTES[bgmStep % HOME_NOTES.length];
-        playVoice('bgm', note, 0.34, 'sine', -13.0);
-        playVoice('bgm', note * 2, 0.18, 'triangle', -21.0);
-        if (bgmStep % 2 === 0) playVoice('bgm', HOME_BASS[(bgmStep >> 1) % HOME_BASS.length], 0.38, 'sine', -14.8);
+    const c = ensureCtx();
+    if (!c) return;
+    nextNoteTime = c.currentTime + 0.05;
+    lookaheadTimer = setInterval(() => {
+      if (!bgmEnabled || !ctx || ctx.state !== 'running') return;
+      if (GameClock.isPaused()) {
+        nextNoteTime = ctx.currentTime + 0.08;
+        return;
       }
-      bgmStep++;
-    }, getSceneIntervalMs());
+      const stepSec = getStepSec();
+      while (nextNoteTime < ctx.currentTime + 0.22) {
+        scheduleBgmStep(bgmStep++, nextNoteTime);
+        nextNoteTime += stepSec;
+      }
+    }, 70);
   }
-  function stopBgmLoop() { if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; } }
+
+  function stopBgmLoop() {
+    if (lookaheadTimer) { clearInterval(lookaheadTimer); lookaheadTimer = null; }
+  }
 
   return {
-    unlock() { const c = ensureCtx(); if (c && bgmEnabled && !bgmTimer) startBgmLoop(); },
+    unlock() { const c = ensureCtx(); if (c && bgmEnabled && !lookaheadTimer) startBgmLoop(); },
     isBgmOn: () => bgmEnabled,
     isSfxOn: () => sfxEnabled,
     isVibOn: () => vibEnabled,
@@ -170,86 +364,206 @@ const SoundEngine = (() => {
         const now = ctx.currentTime;
         bgmBus.gain.cancelScheduledValues(now);
         bgmBus.gain.setValueAtTime(bgmBus.gain.value, now);
-        bgmBus.gain.linearRampToValueAtTime(ducked ? 0.5 : 1.0, now + 0.30);
+        bgmBus.gain.linearRampToValueAtTime(ducked ? 0.45 : 1.0, now + 0.30);
       }
     },
     toggleBgm() { bgmEnabled = !bgmEnabled; localStorage.setItem('pf_bgm', bgmEnabled ? '1' : '0'); if (bgmEnabled) { ensureCtx(); startBgmLoop(); } else stopBgmLoop(); return bgmEnabled; },
     toggleSfx() { sfxEnabled = !sfxEnabled; localStorage.setItem('pf_sfx', sfxEnabled ? '1' : '0'); if (sfxEnabled) this.click(); return sfxEnabled; },
     toggleVib() { vibEnabled = !vibEnabled; localStorage.setItem('pf_vib', vibEnabled ? '1' : '0'); if (vibEnabled) vibrate(18); return vibEnabled; },
-    // 清脆水滴/轻木质点击声（无延迟短包络）
-    click() { if (sfxEnabled) playVoice('click', 660, 0.052, 'sine', -6.5, 0, 820); },
-    cardFlip() { if (sfxEnabled) playVoice('flip', 440, 0.058, 'triangle', -5.5, 0, 700); },
-    itemSlide() { if (sfxEnabled) playVoice('slide', 360, 0.068, 'sine', -4.5, 0, 580); },
-    starPop(idx = 0) {
+
+    // 清脆圆润木质点击声
+    click() {
       if (!sfxEnabled) return;
-      const notes = [659.25, 783.99, 1046.50];
-      const f = notes[Math.max(0, Math.min(2, idx))];
-      playVoice('star', f, 0.22, 'triangle', 1.5, 0);
-      playVoice('star', f * 1.5, 0.14, 'sine', -4.0, 0.03);
+      const c = ensureCtx(); if (!c) return;
+      playInstrument({ freq: 680, dur: 0.065, db: -5.5, atTime: c.currentTime, timbre: 'marimba', slideTo: 860, tag: 'click' });
     },
-    // 五声音阶连击递进（Do -> Re -> Mi -> Sol -> La -> High Do）+ 轻触觉震动
-    ok(streak = 1) {
+    // 纸质盲盒/图鉴翻面声
+    cardFlip() {
+      if (!sfxEnabled) return;
+      const c = ensureCtx(); if (!c) return;
+      playNoiseBurst({ atTime: c.currentTime, dur: 0.05, filterType: 'bandpass', freq: 1900, q: 1.4, db: -11 });
+      playInstrument({ freq: 480, dur: 0.07, db: -5.5, atTime: c.currentTime, timbre: 'marimba', slideTo: 740, tag: 'flip' });
+    },
+    // 传送带分拣滑入声
+    itemSlide() {
+      if (!sfxEnabled) return;
+      const c = ensureCtx(); if (!c) return;
+      playNoiseBurst({ atTime: c.currentTime, dur: 0.045, filterType: 'bandpass', freq: 1400, q: 1.2, db: -13 });
+      playInstrument({ freq: 390, dur: 0.075, db: -4.8, atTime: c.currentTime, timbre: 'marimba', slideTo: 620, tag: 'slide' });
+    },
+    // 《警察抓小偷》小偷潜行跑动木琴音（参考视频同款俏皮木琴递进）
+    stepRun(stepIdx = 0) {
+      if (!sfxEnabled) return;
+      const c = ensureCtx(); if (!c) return;
+      const sneakScale = [392.00, 440.00, 523.25, 587.33, 659.25, 783.99, 880.00, 987.77, 1046.50, 1174.66];
+      const f = sneakScale[stepIdx % sneakScale.length];
+      playInstrument({ freq: f, dur: 0.16, db: -1.5, atTime: c.currentTime, timbre: 'marimba', tag: 'stepRun' });
+    },
+    // 《警察抓小偷》警察追捕大调木琴爬升音阶（完全复刻参考视频连点爬音爽感！）
+    policeStep(stepIdx = 0) {
+      vibrate(10);
+      if (!sfxEnabled) return;
+      const c = ensureCtx(); if (!c) return;
+      const f = XYLO_MAJOR[Math.min(XYLO_MAJOR.length - 1, Math.max(0, stepIdx))];
+      playInstrument({ freq: f, dur: 0.19, db: 1.0, atTime: c.currentTime, timbre: 'xylo', tag: 'policeStep' });
+    },
+    // 《警察抓小偷》终点抓捕归案欢呼音效
+    arrestSuccess() {
+      vibrate([18, 30, 26]);
+      if (!sfxEnabled) return;
+      const c = ensureCtx(); if (!c) return;
+      const t = c.currentTime;
+      [523.25, 659.25, 783.99, 1046.50, 1318.51].forEach((f, i) => {
+        playInstrument({ freq: f, dur: i === 4 ? 0.52 : 0.16, db: 2.0, atTime: t + i * 0.065, timbre: 'xylo', tag: 'arrest' });
+      });
+    },
+    // 地鼠探头/揪出啵啵声
+    gopherPop(isCatch = false) {
+      if (!sfxEnabled) return;
+      const c = ensureCtx(); if (!c) return;
+      playInstrument({
+        freq: isCatch ? 480 : 310,
+        slideTo: isCatch ? 880 : 540,
+        dur: 0.11,
+        db: isCatch ? 0.8 : -3.0,
+        atTime: c.currentTime,
+        timbre: 'marimba',
+        tag: 'gopher'
+      });
+    },
+    // 流星快门咔嚓声
+    shutterSnap() {
+      vibrate(14);
+      if (!sfxEnabled) return;
+      const c = ensureCtx(); if (!c) return;
+      playNoiseBurst({ atTime: c.currentTime, dur: 0.038, filterType: 'highpass', freq: 2800, q: 1.2, db: -7 });
+      playInstrument({ freq: 1046.5, dur: 0.16, db: 1.0, atTime: c.currentTime + 0.015, timbre: 'celesta', tag: 'shutter' });
+    },
+    // 星球插旗/飞镖钉入声
+    knifeHit() {
+      vibrate(14);
+      if (!sfxEnabled) return;
+      const c = ensureCtx(); if (!c) return;
+      playNoiseBurst({ atTime: c.currentTime, dur: 0.03, filterType: 'bandpass', freq: 1600, q: 2.0, db: -8 });
+      playInstrument({ freq: 240, slideTo: 110, dur: 0.09, db: 0.5, atTime: c.currentTime, timbre: 'marimba', tag: 'knife' });
+      playInstrument({ freq: 783.99, dur: 0.12, db: -2.0, atTime: c.currentTime + 0.01, timbre: 'xylo', tag: 'knife' });
+    },
+    // 拳台反闪破空声
+    punchDodge() {
       vibrate(12);
       if (!sfxEnabled) return;
+      const c = ensureCtx(); if (!c) return;
+      playNoiseBurst({ atTime: c.currentTime, dur: 0.075, filterType: 'bandpass', freq: 950, q: 1.1, db: -8 });
+      playInstrument({ freq: 587.33, slideTo: 880, dur: 0.11, db: 0.5, atTime: c.currentTime + 0.02, timbre: 'xylo', tag: 'dodge' });
+    },
+    // 特工密码盘金属拨号声
+    safeDial() {
+      vibrate(8);
+      if (!sfxEnabled) return;
+      const c = ensureCtx(); if (!c) return;
+      playInstrument({ freq: 1180, dur: 0.045, db: -3.5, atTime: c.currentTime, timbre: 'xylo', tag: 'dial' });
+    },
+    starPop(idx = 0) {
+      if (!sfxEnabled) return;
+      const c = ensureCtx(); if (!c) return;
+      const notes = [659.25, 783.99, 1046.50];
+      const f = notes[Math.max(0, Math.min(2, idx))];
+      playInstrument({ freq: f, dur: 0.34, db: 1.5, atTime: c.currentTime, timbre: 'celesta', tag: 'star' });
+    },
+    // 五声音阶连击递进
+    ok(streak = 1) {
+      vibrate(11);
+      if (!sfxEnabled) return;
+      const c = ensureCtx(); if (!c) return;
       const idx = Math.min(PENTATONIC.length - 1, Math.max(0, streak - 1));
       const base = PENTATONIC[idx];
-      playVoice('ok', base, 0.10, 'triangle', 0.5, 0, base * 1.03);
+      playInstrument({ freq: base, dur: 0.16, db: 0.8, atTime: c.currentTime, timbre: 'xylo', tag: 'ok' });
       if (streak >= 3) {
-        playVoice('ok', base * 1.5, 0.085, 'sine', -4.0, 0.035);
+        playInstrument({ freq: base * 1.5, dur: 0.18, db: -4.5, atTime: c.currentTime + 0.035, timbre: 'celesta', tag: 'ok' });
       }
-      if (streak >= 6 && streak % 3 === 0) {
-        this.combo(streak);
-      }
+      if (streak >= 6 && streak % 3 === 0) this.combo(streak);
     },
     combo(streak = 3) {
-      if (streak >= 5) vibrate(22);
+      if (streak >= 5) vibrate(20);
       if (!sfxEnabled) return;
+      const c = ensureCtx(); if (!c) return;
+      const t = c.currentTime;
       const root = streak >= 8 ? 659.25 : streak >= 5 ? 587.33 : 523.25;
-      playVoice('combo', root, 0.085, 'triangle', 1.5, 0);
-      playVoice('combo', root * 1.25, 0.085, 'triangle', 1.5, 0.042);
-      playVoice('combo', root * 1.5, 0.095, 'triangle', 1.8, 0.084);
+      [1, 1.25, 1.5].forEach((mul, i) => {
+        playInstrument({ freq: root * mul, dur: 0.15, db: 1.4, atTime: t + i * 0.045, timbre: 'celesta', tag: 'combo' });
+      });
     },
-    // 废除刺耳蜂鸣锯齿波：改为低频柔和木鱼/弹簧轻顿声（克制负挫败感）
+    // 柔和低频木鼓轻顿声（不刺耳）
     err() {
       vibrate(18);
       if (!sfxEnabled) return;
-      playVoice('err', 195, 0.12, 'triangle', -3.5, 0, 118);
-      playVoice('err', 142, 0.11, 'sine', -5.0, 0, 92);
+      const c = ensureCtx(); if (!c) return;
+      playInstrument({ freq: 185, slideTo: 108, dur: 0.15, db: -2.5, atTime: c.currentTime, timbre: 'marimba', tag: 'err' });
+      playInstrument({ freq: 130, slideTo: 82, dur: 0.14, db: -4.5, atTime: c.currentTime, timbre: 'bass', tag: 'err' });
     },
-    holdStopTone() { if (sfxEnabled) playVoice('hold', 320, 0.08, 'triangle', -5, 0, 240); },
-    // 倒计时最后5秒自动BGM闪避；最后3秒清脆机械秒表 Tick-Tock 且音量小幅递进
+    holdStopTone() {
+      if (!sfxEnabled) return;
+      const c = ensureCtx(); if (!c) return;
+      playInstrument({ freq: 310, slideTo: 220, dur: 0.10, db: -4.5, atTime: c.currentTime, timbre: 'marimba', tag: 'hold' });
+    },
     countdownFinal(secLeft) {
       this.setDucking(secLeft <= 5 && secLeft > 0);
       if (!sfxEnabled || secLeft <= 0) return;
+      const c = ensureCtx(); if (!c) return;
       if (secLeft <= 3) {
-        const pitch = secLeft === 1 ? 880 : (secLeft % 2 === 0 ? 740 : 620);
-        const db = secLeft === 1 ? 1.8 : (secLeft === 2 ? 0.2 : -1.5);
-        playVoice('cdFinal', pitch, 0.058, 'triangle', db);
+        const pitch = secLeft === 1 ? 987.77 : (secLeft % 2 === 0 ? 783.99 : 659.25);
+        const db = secLeft === 1 ? 1.6 : (secLeft === 2 ? 0.2 : -1.2);
+        playInstrument({ freq: pitch, dur: 0.075, db, atTime: c.currentTime, timbre: 'xylo', tag: 'cdFinal' });
       } else {
-        playVoice('cdFinal', 587.33, 0.05, 'sine', -4.5);
+        playInstrument({ freq: 587.33, dur: 0.06, db: -4.5, atTime: c.currentTime, timbre: 'marimba', tag: 'cdFinal' });
       }
     },
-    countdownStart(num) { if (sfxEnabled) playVoice('cdStart', num <= 1 ? 880 : 587.33, 0.085, 'triangle', -1); },
+    countdownStart(num) {
+      if (!sfxEnabled) return;
+      const c = ensureCtx(); if (!c) return;
+      playInstrument({ freq: num <= 1 ? 880 : 587.33, dur: 0.12, db: -0.5, atTime: c.currentTime, timbre: 'celesta', tag: 'cdStart' });
+    },
     roundClear() {
       if (!sfxEnabled) return;
-      playVoice('round', 523.25, 0.11, 'triangle', 1.2, 0);
-      playVoice('round', 659.25, 0.11, 'triangle', 1.2, 0.10);
-      playVoice('round', 783.99, 0.16, 'triangle', 1.6, 0.20);
+      const c = ensureCtx(); if (!c) return;
+      const t = c.currentTime;
+      [523.25, 659.25, 783.99].forEach((f, i) => {
+        playInstrument({ freq: f, dur: i === 2 ? 0.28 : 0.14, db: 1.2, atTime: t + i * 0.09, timbre: 'celesta', tag: 'round' });
+      });
     },
     gameClear(grade = 'A') {
       this.setDucking(false);
       vibrate([20, 40, 26]);
       if (!sfxEnabled) return;
-      const notes = (grade === 'S' || grade === 'A') ? [523.25, 659.25, 783.99, 1046.50] : [440.00, 523.25, 659.25];
-      notes.forEach((f, i) => playVoice('win', f, i === notes.length - 1 ? 0.78 : 0.22, 'triangle', 2.4, i * 0.13));
+      const c = ensureCtx(); if (!c) return;
+      const t = c.currentTime;
+      const notes = (grade === 'S' || grade === 'A')
+        ? [523.25, 659.25, 783.99, 987.77, 1046.50]
+        : [440.00, 523.25, 659.25, 783.99];
+      notes.forEach((f, i) => {
+        playInstrument({ freq: f, dur: i === notes.length - 1 ? 0.85 : 0.22, db: 2.2, atTime: t + i * 0.11, timbre: 'celesta', tag: 'win' });
+      });
     },
     rankUp() {
       vibrate([28, 45, 28, 45, 40]);
       if (!sfxEnabled) return;
-      [523.25, 659.25, 783.99, 1046.50, 1318.51].forEach((f, i) => playVoice('rank', f, i === 4 ? 1.1 : 0.24, 'triangle', 2.6, i * 0.15));
+      const c = ensureCtx(); if (!c) return;
+      const t = c.currentTime;
+      [523.25, 659.25, 783.99, 1046.50, 1318.51].forEach((f, i) => {
+        playInstrument({ freq: f, dur: i === 4 ? 1.15 : 0.24, db: 2.5, atTime: t + i * 0.13, timbre: 'celesta', tag: 'rank' });
+      });
     },
-    signal() { if (sfxEnabled) playVoice('sig', 880, 0.09, 'sine', -0.5, 0, 1046.5); },
-    swap() { vibrate(12); if (sfxEnabled) playVoice('swap', 300, 0.068, 'sine', -5.5, 0, 390); }
+    signal() {
+      if (!sfxEnabled) return;
+      const c = ensureCtx(); if (!c) return;
+      playInstrument({ freq: 880, slideTo: 1046.5, dur: 0.13, db: 0, atTime: c.currentTime, timbre: 'celesta', tag: 'sig' });
+    },
+    swap() {
+      vibrate(12);
+      if (!sfxEnabled) return;
+      const c = ensureCtx(); if (!c) return;
+      playInstrument({ freq: 330, slideTo: 495, dur: 0.085, db: -4.5, atTime: c.currentTime, timbre: 'marimba', tag: 'swap' });
+    }
   };
 })();
 document.addEventListener('pointerdown', () => SoundEngine.unlock(), { once: false, passive: true });
@@ -422,11 +736,7 @@ const SCORE_CONFIG = {
     'memory_grid:path': 1.15,
     'reverse_span:main': 1.08,
     'card_match:main': 1.00,
-    'tujian_quiz:animal': 1.05,
-    'tujian_quiz:nature': 1.05,
-    'tujian_quiz:life': 1.05,
-    'tujian_quiz:science': 1.05,
-    'tujian_quiz:sport': 1.05,
+    'tujian_quiz:main': 1.05,
     'seq_grid:schulte': 1.00,
     'seq_grid:alt': 1.05,
     'seq_grid:reverse': 1.10,
@@ -476,220 +786,221 @@ function ratio01(v) { return Math.max(0, Math.min(1, v)); }
 const DEFAULT_L6 = ['L1 入门', 'L2 标准', 'L3 进阶', 'L4 挑战', 'L5 高阶', 'L6 大师'];
 
 const FRAMEWORKS = [
-  // 主场：处理速度（3框架，第2轮再补气泡快戳满4）
+  // 主场：处理速度
   {
-    id: 'disc_tap', name: '圆盘点按', icon: '⚡', homeDim: 'speed',
-    desc: '经典绿盘极速点按 · 红叉急刹忍住',
+    id: 'disc_tap', name: '圆盘点按', icon: '📸', homeDim: 'speed',
+    desc: '抓拍极光流星 · 抢空投礼盒躲红炸弹',
     tags: [
       {
-        tagId: 'classic', name: '经典', dim: 'speed', metricUnit: 'ms', smallerBetter: true, evalLevel: 1,
-        goalText: '圆盘变绿，马上点它',
-        demoDesc: '变绿之前点了算抢跑，取多轮反应中位数',
-        levels: ['L1 经典5轮', 'L2 经典6轮', 'L3 轻扰6轮', 'L4 双星7轮', 'L5 抗扰8轮', 'L6 极速10轮']
+        tagId: 'classic', name: '抓拍流星', dim: 'speed', metricUnit: 'ms', smallerBetter: true, evalLevel: 2,
+        goalText: '极光流星变绿闪现，瞬间按快门抓拍',
+        demoDesc: '流星出现前提前按算废片，取多轮抓拍中位数',
+        levels: ['L1 观星5拍', 'L2 观星6拍', 'L3 星云6拍', 'L4 双星7拍', 'L5 抗扰8拍', 'L6 极光10拍']
       },
       {
-        tagId: 'hold_back', name: '忍住', dim: 'inhibition', metricUnit: 'pass', smallerBetter: false, evalLevel: 1,
-        goalText: '绿圆就点，红叉千万别点',
-        demoDesc: '八成绿圆、两成红叉，误点红叉一次扣 8 分',
-        levels: ['L1 18拍慢速', 'L2 20拍标准', 'L3 24拍急刹', 'L4 26拍诱导', 'L5 28拍快切', 'L6 32拍大师']
+        tagId: 'hold_back', name: '躲炸弹', dim: 'inhibition', metricUnit: 'pass', smallerBetter: false, evalLevel: 2,
+        goalText: '掉绿空投秒抢，出红炸弹千万别碰',
+        demoDesc: '八成空投礼盒、两成引信炸弹，误碰炸弹一次扣 8 分',
+        levels: ['L1 18波慢投', 'L2 20波标准', 'L3 24波急刹', 'L4 26波诱饵', 'L5 28波快切', 'L6 32波大师']
       }
     ]
   },
   {
-    id: 'binary_judge', name: '二选一快判', icon: '⚖️', homeDim: 'speed',
-    desc: '口算 / 比大小 / 字色 / 奇偶 四合一限时快判',
+    id: 'binary_judge', name: '二选一快判', icon: '🕹️', homeDim: 'speed',
+    desc: '收银验算 / 挑大宝石 / 调色验色 / 门牌分流',
     tags: [
       {
-        tagId: 'math', name: '口算', dim: 'speed', metricUnit: 'count', smallerBetter: false, evalLevel: 1,
-        goalText: '算式对就点勾，错就点叉',
-        demoDesc: '每题限时 3 秒，超时算错，底部勾叉作答',
-        levels: ['L1 加减15题', 'L2 乘除18题', 'L3 混合20题', 'L4 两步22题', 'L5 括号24题', 'L6 极速26题']
+        tagId: 'math', name: '口算', dim: 'speed', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        goalText: '账单算式对就点勾，算错就点叉',
+        demoDesc: '化身收银神算手，每单限时 3 秒，左右键固定不乱跳',
+        levels: ['L1 加减15单', 'L2 乘除18单', 'L3 混合20单', 'L4 两步22单', 'L5 括号24单', 'L6 极速26单']
       },
       {
-        tagId: 'compare', name: '比大小', dim: 'speed', metricUnit: 'ms', smallerBetter: true, evalLevel: 1,
-        goalText: '点更大的那个数',
-        demoDesc: '直接点更大的数字卡片本身，每题限时 2~2.5 秒',
-        levels: ['L1 整数16题', 'L2 近距18题', 'L3 小数20题', 'L4 算式20题', 'L5 混合22题', 'L6 字号陷阱']
+        tagId: 'compare', name: '比大小', dim: 'speed', metricUnit: 'ms', smallerBetter: true, evalLevel: 2,
+        goalText: '直接点能量数值更大的那颗宝石卡',
+        demoDesc: '左右两张宝石能量卡，直接点更大的那张',
+        levels: ['L1 整数16颗', 'L2 近距18颗', 'L3 小数20颗', 'L4 算式20颗', 'L5 混合22颗', 'L6 字号陷阱']
       },
       {
-        tagId: 'stroop', name: '颜色', dim: 'inhibition', metricUnit: 'ms', smallerBetter: true, evalLevel: 1,
-        goalText: '看字的颜色，不看字的意思',
-        demoDesc: '“红”字写成蓝色时点蓝色色块，不一致题权重更高',
+        tagId: 'stroop', name: '颜色', dim: 'inhibition', metricUnit: 'ms', smallerBetter: true, evalLevel: 2,
+        goalText: '看墨水真实颜色选色卡，别看字的意思',
+        demoDesc: '调色师验色：“红”字染成蓝色时点蓝色色块',
         levels: ['L1 入门15题', 'L2 标准18题', 'L3 快判20题', 'L4 底色干扰', 'L5 7色极速', 'L6 大师28题']
       },
       {
-        tagId: 'odd_even', name: '奇偶', dim: 'flexibility', metricUnit: 'ms', smallerBetter: true, evalLevel: 1,
-        goalText: '按上方规则，判断数字是奇数还是偶数',
-        demoDesc: '顶部规则横幅中途会翻转切换，重点考切换后前 3 题',
-        levels: ['L1 慢切16题', 'L2 标准20题', 'L3 快切22题', 'L4 三位数24', 'L5 高频切换', 'L6 极速28题']
+        tagId: 'odd_even', name: '奇偶', dim: 'flexibility', metricUnit: 'ms', smallerBetter: true, evalLevel: 2,
+        goalText: '看上方检票口提问，判断门牌号是或否',
+        demoDesc: '顶部提问中途翻转，底部永久固定为 左「否」右「是」',
+        levels: ['L1 慢切16号', 'L2 标准20号', 'L3 快切22号', 'L4 三位数24', 'L5 高频切换', 'L6 极速28号']
       }
     ]
   },
   {
-    id: 'quick_sort', name: '快手分拣', icon: '🧺', homeDim: 'speed',
-    desc: '掉落物左右滑入对应大筐',
+    id: 'quick_sort', name: '快手分拣', icon: '📦', homeDim: 'speed',
+    desc: '传送带物资滑落 · 左右拨入对应货箱',
     tags: [
       {
-        tagId: 'main', name: '分拣', singleFramework: true, dim: 'speed', metricUnit: 'count', smallerBetter: false, evalLevel: 1,
-        goalText: '东西掉下来，左滑进左筐，右滑进右筐',
-        demoDesc: '看清左右筐口图标，滑入或点击对应筐口',
-        levels: ['L1 果蔬分流', 'L2 陆空动物', 'L3 冷热美食', 'L4 奇偶换筐', 'L5 极速换筐', 'L6 双换大师']
-      }
-    ]
-  },
-
-  // 主场：注意力（3框架，第2轮再补瞬间变色满4）
-  {
-    id: 'find_diff', name: '找不同', icon: '🔍', homeDim: 'attention',
-    desc: '几何 / 小人 / 表情 / 汉字 / 色差 五材独立计分',
-    tags: [
-      { tagId: 'geo', name: '几何', dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 1, goalText: '找出一群里唯一不一样的那个', demoDesc: '几何图形差异最直观（系数 1.00）', levels: DEFAULT_L6 },
-      { tagId: 'man', name: '小人', dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 1, goalText: '找出一群里唯一不一样的那个', demoDesc: '姿态手脚差一处（系数 1.05）', levels: DEFAULT_L6 },
-      { tagId: 'emoji', name: '表情', dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 1, goalText: '找出一群里唯一不一样的那个', demoDesc: '五官微差仔细分辨（系数 1.08）', levels: DEFAULT_L6 },
-      { tagId: 'text', name: '汉字', dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 1, goalText: '找出一群里唯一不一样的那个', demoDesc: '形近字差一笔（系数 1.12）', levels: DEFAULT_L6 },
-      { tagId: 'color', name: '色差', dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 1, goalText: '找出一群里唯一不一样的那个', demoDesc: '同色系微弱色阶差（系数 1.18）', levels: DEFAULT_L6 }
-    ]
-  },
-  {
-    id: 'shell_game', name: '定位骰子', icon: '🎲', homeDim: 'attention',
-    desc: '3~5 杯高速视觉追踪 · 支持重看一次洗牌',
-    tags: [
-      {
-        tagId: 'main', name: '追踪', singleFramework: true, dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 1,
-        goalText: '盯住藏着骰子的杯子，洗完牌指出它',
-        demoDesc: '每局提供 1 次「重看洗牌」回放机会',
-        levels: ['L1 3杯慢速', 'L2 3杯标准', 'L3 4杯标准', 'L4 4杯高速', 'L5 5杯追踪', 'L6 5杯大师']
-      }
-    ]
-  },
-  {
-    id: 'symbol_scan', name: '火眼划消', icon: '👁️', homeDim: 'attention',
-    desc: '45 秒持续扫全全部目标符号',
-    tags: [
-      {
-        tagId: 'main', name: '划消', singleFramework: true, dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 1,
-        goalText: '把所有目标符号都点掉，别点错',
-        demoDesc: '每屏目标不止一个，全部点完自动换下一屏',
-        levels: ['L1 4×4萌宠', 'L2 5×4箭头', 'L3 5×5形近字', 'L4 5×5几何', 'L5 5×5双目标', 'L6 轮换双目标']
+        tagId: 'main', name: '分拣', singleFramework: true, dim: 'speed', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        goalText: '物资从传送带滑落，左拨进左箱，右拨进右箱',
+        demoDesc: '王牌分拣员：看清左右货箱标识，滑动或点击高速归类',
+        levels: ['L1 果蔬分流', 'L2 陆空萌兽', 'L3 冰热美食', 'L4 换箱挑战', 'L5 极速换箱', 'L6 双换王牌']
       }
     ]
   },
 
-  // 主场：抑制（2框架，第2轮再补侧翼箭头、按住待发满4；另圆盘·忍住与快判·颜色亦计入抑制）
+  // 主场：注意力
   {
-    id: 'pin_needle', name: '见缝插针', icon: '🎯', homeDim: 'inhibition',
-    desc: '旋转空隙精准发射飞针',
+    id: 'find_diff', name: '找不同', icon: '🕵️', homeDim: 'attention',
+    desc: '侦探放大镜：一眼揪出队列里的伪装卧底',
+    tags: [
+      { tagId: 'geo', name: '几何', dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2, goalText: '化身侦探，揪出阵列里唯一不同的伪装徽章', demoDesc: '几何纹章差异最直观（系数 1.00）', levels: DEFAULT_L6 },
+      { tagId: 'man', name: '小人', dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2, goalText: '化身侦探，揪出队列里动作不一样的卧底小人', demoDesc: '体操手脚差一处（系数 1.05）', levels: DEFAULT_L6 },
+      { tagId: 'emoji', name: '表情', dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2, goalText: '揪出表情特工队里唯一露出破绽的卧底', demoDesc: '眉眼嘴角微差分辨（系数 1.08）', levels: DEFAULT_L6 },
+      { tagId: 'text', name: '汉字', dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2, goalText: '揪出印章矩阵里唯一差一笔的伪造印章', demoDesc: '形近字差一笔（系数 1.12）', levels: DEFAULT_L6 },
+      { tagId: 'color', name: '色差', dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2, goalText: '揪出同色块阵列里唯一光泽不同的变色龙块', demoDesc: '同色系微弱色阶差（系数 1.18）', levels: DEFAULT_L6 }
+    ]
+  },
+  {
+    id: 'shell_game', name: '定位骰子', icon: '🎩', homeDim: 'attention',
+    desc: '街头魔术杯高速换位 · 可慢放重看一次',
     tags: [
       {
-        tagId: 'main', name: '插针', singleFramework: true, dim: 'inhibition', metricUnit: 'count', smallerBetter: false, evalLevel: 1,
-        goalText: '把针插进转盘的空隙，别碰到别的针',
-        demoDesc: '看准底部虚线落点，碰针即刻结算',
-        levels: ['L1 8针匀速', 'L2 11针标准', 'L3 13针变速', 'L4 15针反转', 'L5 17针混变', 'L6 20针大师']
+        tagId: 'main', name: '追踪', singleFramework: true, dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        goalText: '盯紧藏着幸运红骰的魔术杯，换完位掀开它',
+        demoDesc: '街头魔术师花式洗杯，每局送 1 次「重看洗牌」眼力回放',
+        levels: ['L1 3杯热身', 'L2 3杯快手', 'L3 4杯进阶', 'L4 4杯幻影', 'L5 5杯追踪', 'L6 5杯魔术王']
       }
     ]
   },
   {
-    id: 'reverse_cmd', name: '反向口令', icon: '🧭', homeDim: 'inhibition',
-    desc: '指东打西压制顺向方向冲动',
+    id: 'symbol_scan', name: '火眼划消', icon: '🛒', homeDim: 'attention',
+    desc: '45秒寻宝货架扫空全部指定目标宝贝',
     tags: [
       {
-        tagId: 'main', name: '反打', singleFramework: true, dim: 'inhibition', metricUnit: 'ms', smallerBetter: true, evalLevel: 1,
-        goalText: '箭头指左，你往右滑；永远反着来',
-        demoDesc: '支持滑动卡片或点下方方向键，永远反向作答',
-        levels: ['L1 左右16题', 'L2 四向18题', 'L3 图文20题', 'L4 快切22题', 'L5 诱骗24题', 'L6 双切26题']
+        tagId: 'main', name: '寻宝', singleFramework: true, dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        goalText: '把货架上的指定目标宝贝全部扫进篮子，别拿错',
+        demoDesc: '每屏目标不止一个，扫空当前货架自动切换下一屏',
+        levels: ['L1 4×4萌宠', 'L2 5×4路标', 'L3 5×5字牌', 'L4 5×5徽章', 'L5 5×5双宝', 'L6 轮换双宝']
       }
     ]
   },
 
-  // 主场：工作记忆（4框架已满员！图鉴问答直接顶替购物清单）
+  // 主场：抑制
   {
-    id: 'memory_grid', name: '记忆格', icon: '🧠', homeDim: 'memory',
-    desc: '瞬间空间位置 + 路径先后轨迹双标签',
+    id: 'pin_needle', name: '见缝插针', icon: '🌍', homeDim: 'inhibition',
+    desc: '旋转小行星看准空隙发射信号旗',
     tags: [
       {
-        tagId: 'instant', name: '瞬间', dim: 'memory', metricUnit: 'pass', smallerBetter: false, evalLevel: 1,
-        goalText: '记住亮起的格子，消失后点出来',
-        demoDesc: '同时亮起整块填充，不限点击先后顺序（系数 1.00）',
-        levels: ['L1 3×3轻快', 'L2 4×4标准', 'L3 4×4多格', 'L4 5×5进阶', 'L5 5×5四轮', 'L6 6×6大师']
+        tagId: 'main', name: '插旗', singleFramework: true, dim: 'inhibition', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        goalText: '看准旋转星球的空隙发射信号旗，别撞上已有旗帜',
+        demoDesc: '对准底部发射轨道稳稳出手，撞旗即刻结算',
+        levels: ['L1 8旗匀速', 'L2 11旗标准', 'L3 13旗变速', 'L4 15旗反转', 'L5 17旗混变', 'L6 20旗星主']
+      }
+    ]
+  },
+  {
+    id: 'reverse_cmd', name: '反向口令', icon: '🥊', homeDim: 'inhibition',
+    desc: '拳台假动作反闪：对手晃左你往右闪',
+    tags: [
+      {
+        tagId: 'main', name: '反闪', singleFramework: true, dim: 'inhibition', metricUnit: 'ms', smallerBetter: true, evalLevel: 2,
+        goalText: '对手往左虚晃，你往右闪避；永远反着来',
+        demoDesc: '滑动拳台卡片或点方向键极限反闪，克制顺向本能',
+        levels: ['L1 左右16招', 'L2 四向18招', 'L3 图文20招', 'L4 快闪22招', 'L5 虚晃24招', 'L6 拳王26招']
+      }
+    ]
+  },
+
+  // 主场：工作记忆
+  {
+    id: 'memory_grid', name: '记忆格', icon: '🚓', homeDim: 'memory',
+    desc: '警察抓小偷路线追缉 + 偷吃地鼠瞬间抓捕',
+    tags: [
+      {
+        tagId: 'path', name: '警察抓小偷', dim: 'memory', metricUnit: 'pass', smallerBetter: false, evalLevel: 2,
+        goalText: '盯紧小偷从起点逃往终点的路线，化身警察沿路抓获',
+        demoDesc: '小偷连贯跑过街区后隐去踪迹，警察从起点一步步追到终点（系数 1.15）',
+        levels: ['L1 3×3街区', 'L2 4×4巷战', 'L3 4×4夜巡', 'L4 5×5迷城', 'L5 5×5神探', 'L6 6×6天网']
       },
       {
-        tagId: 'path', name: '路径', dim: 'memory', metricUnit: 'pass', smallerBetter: false, evalLevel: 1,
-        goalText: '记住格子亮起的先后顺序，依次点出来',
-        demoDesc: '带轨迹线逐个亮起，位置错与顺序错分开统计（系数 1.15）',
-        levels: ['L1 3×3轻快', 'L2 4×4标准', 'L3 4×4多步', 'L4 5×5进阶', 'L5 5×5四轮', 'L6 6×6大师']
+        tagId: 'instant', name: '抓地鼠', dim: 'memory', metricUnit: 'pass', smallerBetter: false, evalLevel: 2,
+        goalText: '记住同时探头偷吃的小地鼠洞口，缩回后全揪出来',
+        demoDesc: '多只地鼠同时探头再缩回，不限点击先后顺序（系数 1.00）',
+        levels: ['L1 3×3草坪', 'L2 4×4果园', 'L3 4×4多鼠', 'L4 5×5菜地', 'L5 5×5四轮', 'L6 6×6鼠王']
       }
     ]
   },
   {
-    id: 'reverse_span', name: '倒序复述', icon: '🔄', homeDim: 'memory',
-    desc: '记住数字串并从右往左倒着输入',
+    id: 'reverse_span', name: '倒序复述', icon: '🔐', homeDim: 'memory',
+    desc: '特工电报闪现 · 从后往前倒拨金库密码',
     tags: [
       {
-        tagId: 'main', name: '倒背', singleFramework: true, dim: 'memory', metricUnit: 'pass', smallerBetter: false, evalLevel: 1,
-        goalText: '记住数字，等下倒着输入',
-        demoDesc: '记忆阶段即按倒序策略准备，单轮失误不中断',
-        levels: ['L1 3位起', 'L2 4位起', 'L3 5位起', 'L4 6位起', 'L5 7位起', 'L6 8位起']
+        tagId: 'main', name: '破译', singleFramework: true, dim: 'memory', metricUnit: 'pass', smallerBetter: false, evalLevel: 2,
+        goalText: '记住闪过的特工电报码，等下倒着拨号解锁金库',
+        demoDesc: '记忆阶段自动压低背景音，从右往左倒拨密码盘',
+        levels: ['L1 3位密码', 'L2 4位密码', 'L3 5位密码', 'L4 6位密码', 'L5 7位金库', 'L6 8位绝密']
       }
     ]
   },
   {
-    id: 'card_match', name: '翻牌配对', icon: '🃏', homeDim: 'memory',
-    desc: '开局预看瞬记与两两翻牌消除',
+    id: 'card_match', name: '翻牌配对', icon: '🎁', homeDim: 'memory',
+    desc: '开局透视惊喜盲盒 · 两两掀开配成对',
     tags: [
       {
-        tagId: 'main', name: '配对', singleFramework: true, dim: 'memory', metricUnit: 'count', smallerBetter: true, evalLevel: 1,
-        goalText: '翻两张牌，记住位置，配成一对',
-        demoDesc: '起手至少 3 对 6 张牌，翻牌次数越少分越高',
-        levels: ['L1 3对六张', 'L2 4对八张', 'L3 6对十二张', 'L4 8对十六张', 'L5 10对二十张', 'L6 10对暗移']
+        tagId: 'main', name: '盲盒', singleFramework: true, dim: 'memory', metricUnit: 'count', smallerBetter: true, evalLevel: 2,
+        goalText: '掀开两个惊喜盲盒，记住位置凑成同款一对',
+        demoDesc: '起手至少 3 对 6 只盲盒，翻开次数越少星级越高',
+        levels: ['L1 3对六盒', 'L2 4对八盒', 'L3 6对十二盒', 'L4 8对萌宠盒', 'L5 10对礼盒', 'L6 10对暗移']
       }
     ]
   },
   {
     id: 'tujian_quiz', name: '图鉴问答', icon: '🖼️', homeDim: 'memory',
-    desc: '100张手绘场景细节记忆 · 答对点亮图鉴册',
+    desc: '100张插画纯随机现场探案 · 答对点亮侦探画册',
     tags: [
-      { tagId: 'animal', name: '动物', dim: 'memory', metricUnit: 'count', smallerBetter: false, evalLevel: 1, goalText: '看清画面细节，翻面选出答案', demoDesc: '看图软计时不扣分，答错翻回原图画红圈核对', levels: ['L1 22秒/4卡', 'L2 18秒/5卡', 'L3 15秒/5卡', 'L4 12秒/5卡', 'L5 10秒/5卡', 'L6 8秒/6卡'] },
-      { tagId: 'nature', name: '自然', dim: 'memory', metricUnit: 'count', smallerBetter: false, evalLevel: 1, goalText: '看清画面细节，翻面选出答案', demoDesc: '看图软计时不扣分，答错翻回原图画红圈核对', levels: ['L1 22秒/4卡', 'L2 18秒/5卡', 'L3 15秒/5卡', 'L4 12秒/5卡', 'L5 10秒/5卡', 'L6 8秒/6卡'] },
-      { tagId: 'life', name: '生活', dim: 'memory', metricUnit: 'count', smallerBetter: false, evalLevel: 1, goalText: '看清画面细节，翻面选出答案', demoDesc: '看图软计时不扣分，答错翻回原图画红圈核对', levels: ['L1 22秒/4卡', 'L2 18秒/5卡', 'L3 15秒/5卡', 'L4 12秒/5卡', 'L5 10秒/5卡', 'L6 8秒/6卡'] },
-      { tagId: 'science', name: '科学', dim: 'memory', metricUnit: 'count', smallerBetter: false, evalLevel: 1, goalText: '看清画面细节，翻面选出答案', demoDesc: '看图软计时不扣分，答错翻回原图画红圈核对', levels: ['L1 22秒/4卡', 'L2 18秒/5卡', 'L3 15秒/5卡', 'L4 12秒/5卡', 'L5 10秒/5卡', 'L6 8秒/6卡'] },
-      { tagId: 'sport', name: '运动', dim: 'memory', metricUnit: 'count', smallerBetter: false, evalLevel: 1, goalText: '看清画面细节，翻面选出答案', demoDesc: '看图软计时不扣分，答错翻回原图画红圈核对', levels: ['L1 22秒/4卡', 'L2 18秒/5卡', 'L3 15秒/5卡', 'L4 12秒/5卡', 'L5 10秒/5卡', 'L6 8秒/6卡'] }
+      {
+        tagId: 'main', name: '探案', singleFramework: true, dim: 'memory', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        goalText: '看清插画现场细节，合上卷宗四选一破案',
+        demoDesc: '100张全图库纯随机不重复出图，答错翻回原图画红圈取证',
+        levels: ['L1 22秒/4卡', 'L2 18秒/5卡', 'L3 15秒/5卡', 'L4 12秒/5卡', 'L5 10秒/5卡', 'L6 8秒/6卡']
+      }
     ]
   },
 
-  // 主场：灵活性（2框架，第2轮再补图形翻转、规律接龙满4；另快判·奇偶亦计入灵活性）
+  // 主场：灵活性（舒尔特正式统一归入灵活性，列表展示与测评点亮100%同源一致！）
   {
-    id: 'seq_grid', name: '序列点格', icon: '🔢', homeDim: 'flexibility',
-    desc: '舒尔特顺点 / 数字字母交替 / 最大数倒序连点',
+    id: 'seq_grid', name: '序列点格', icon: '🚨', homeDim: 'flexibility',
+    desc: '按序剪线拆弹 / 双频密码锁 / 火箭倒数点火',
     tags: [
       {
-        tagId: 'schulte', name: '舒尔特', dim: 'attention', metricUnit: 'time', smallerBetter: true, evalLevel: 2,
-        goalText: '从 1 开始，按顺序点数字',
-        demoDesc: '点错不前进只记一次错，5×5 在 25 秒内约 80 分',
-        levels: ['L1 3×3入门', 'L2 4×4标准', 'L3 5×5经典', 'L4 彩底5×5', 'L5 6×6进阶', 'L6 移位5×5']
+        tagId: 'schulte', name: '舒尔特', dim: 'flexibility', metricUnit: 'time', smallerBetter: true, evalLevel: 2,
+        goalText: '化身拆弹专家：从 1 号开始，按顺序点完解除警报',
+        demoDesc: '点错不中断只记一次失误，5×5 在 25 秒内约 80 分',
+        levels: ['L1 3×3引线', 'L2 4×4标准', 'L3 5×5经典', 'L4 彩键5×5', 'L5 6×6高密', 'L6 移位5×5']
       },
       {
-        tagId: 'alt', name: '交替', dim: 'flexibility', metricUnit: 'time', smallerBetter: true, evalLevel: 1,
-        goalText: '按 1、A、2、B 交替点下去',
-        demoDesc: '双色数字字母切换，时间门槛较舒尔特放宽约三成',
-        levels: ['L1 3×3八格', 'L2 4×4十六格', 'L3 5×4二十格', 'L4 5×5廿四格', 'L5 混色24格', 'L6 6×6卅六格']
+        tagId: 'alt', name: '交替', dim: 'flexibility', metricUnit: 'time', smallerBetter: true, evalLevel: 2,
+        goalText: '按 1、A、2、B 蓝紫双频密码交替解锁',
+        demoDesc: '数字与字母双轨切换，时限门槛较舒尔特宽容约三成',
+        levels: ['L1 3×3八键', 'L2 4×4十六键', 'L3 5×4二十键', 'L4 5×5廿四键', 'L5 混色24键', 'L6 6×6卅六键']
       },
       {
         tagId: 'reverse', name: '正反', dim: 'flexibility', metricUnit: 'time', smallerBetter: true, evalLevel: 2,
-        goalText: '这一局倒着连：从最大的数开始',
-        demoDesc: '星轨底纹方格，从最大数倒着点回 1，门槛最宽容',
-        levels: ['L1 3×3倒连', 'L2 4×4倒连', 'L3 5×5倒连', 'L4 彩星5×5', 'L5 6×6倒连', 'L6 盲提示5×5']
+        goalText: '火箭倒数点火：从最大号一路倒着点回 1 升空',
+        demoDesc: '星空发射台，开局金光预演倒数方向，从最大数点回 1',
+        levels: ['L1 3×3倒数', 'L2 4×4倒数', 'L3 5×5倒数', 'L4 彩星5×5', 'L5 6×6倒数', 'L6 盲倒数5×5']
       }
     ]
   },
   {
-    id: 'rule_shift', name: '规则变脸', icon: '🎭', homeDim: 'flexibility',
-    desc: '先看示例再洞察悄悄变化的配对规则',
+    id: 'rule_shift', name: '规则变脸', icon: '🛸', homeDim: 'flexibility',
+    desc: '破译外星飞船悄悄变换的通行暗号',
     tags: [
       {
-        tagId: 'main', name: '变脸', singleFramework: true, dim: 'flexibility', metricUnit: 'count', smallerBetter: false, evalLevel: 1,
-        goalText: '先看示例：这轮按颜色配对，规则会悄悄变',
-        demoDesc: '开局明示当前规则，变脸后凭清晰无歧义提示迅速转向',
-        levels: ['L1 双维明示', 'L2 双维微示', 'L3 双维暗切', 'L4 三维洞察', 'L5 三维快切', 'L6 三维盲切']
+        tagId: 'main', name: '破译暗号', singleFramework: true, dim: 'flexibility', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        goalText: '先按颜色对上外星母牌暗号，规则暗变后迅速换挡',
+        demoDesc: '开局明示颜色暗号，外星飞船换规则后凭反馈敏锐转向',
+        levels: ['L1 双维明示', 'L2 双维微示', 'L3 双维暗切', 'L4 三维破译', 'L5 三维快切', 'L6 三维盲切']
       }
     ]
   }
@@ -769,36 +1080,42 @@ function getTodayKey(ts = Date.now()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function buildRandomEvalPlan(lastTagByDim = {}) {
-  return DIMS.map(d => {
-    const candidates = ALL_TAGS.filter(t => t.dim === d.key);
-    const filtered = candidates.length > 1 && lastTagByDim[d.key]
-      ? candidates.filter(t => t.tagKey !== lastTagByDim[d.key])
-      : candidates;
-    const picked = filtered[Math.floor(Math.random() * filtered.length)] || candidates[0];
-    return {
-      dim: d.key,
-      tagKey: picked.tagKey,
-      levelIdx: picked.evalLevel ?? 1,
-      done: false,
-      score: null
-    };
-  });
+// 首次测评与重新测评统一固定黄金 5 款代表作（全员 L3 标准档 levelIdx = 2）
+const FIXED_EVAL_LINEUP = [
+  { dim: 'speed',       tagKey: 'quick_sort:main',  levelIdx: 2 }, // 处理速度：快手分拣 L3
+  { dim: 'attention',   tagKey: 'find_diff:emoji',  levelIdx: 2 }, // 注意力：找不同·表情 L3
+  { dim: 'inhibition',  tagKey: 'reverse_cmd:main', levelIdx: 2 }, // 抑制：反向口令 L3
+  { dim: 'memory',      tagKey: 'tujian_quiz:main', levelIdx: 2 }, // 工作记忆：图鉴问答 L3
+  { dim: 'flexibility', tagKey: 'seq_grid:schulte', levelIdx: 2 }  // 灵活性：舒尔特 L3
+];
+
+function buildFixedEvalPlan() {
+  return FIXED_EVAL_LINEUP.map(item => ({
+    dim: item.dim,
+    tagKey: item.tagKey,
+    levelIdx: item.levelIdx,
+    done: false,
+    score: null
+  }));
+}
+// 保留同名别名兼容调用
+function buildRandomEvalPlan() {
+  return buildFixedEvalPlan();
 }
 
 function createFreshSave() {
   return {
-    version: 6,
+    version: 62,
     totalGames: 0,
     peakRankIdx: 0,
     tags: {}, // tagKey -> { latestScore, latestMetric, latestRaw, latestSource, latestAt, bestNum, bestLabel, unlockedLvl, selLvl, guideDone, playCount }
-    history: [], // 近期原始记录与换算分（方便校准重算）
+    history: [],
     tujianCollection: [], // 已点亮的 100 卡 id 列表 ['01', ...]
     tujianRecentIds: [], // 最近出过的卡片队列（LRU 严格防重复抽题）
     tujianUsedQuestions: {},
     eval: {
       active: false,
-      plan: buildRandomEvalPlan({}),
+      plan: buildFixedEvalPlan(),
       lastTagByDim: {},
       completedAt: null
     },
@@ -818,12 +1135,30 @@ function loadSave() {
     if (raw) {
       const s = JSON.parse(raw);
       if (!s.tags) s.tags = {};
+      // 平滑迁移旧版分类图鉴记录到统一无分类 tujian_quiz:main
+      const legacyTjKeys = ['tujian_quiz:animal', 'tujian_quiz:nature', 'tujian_quiz:life', 'tujian_quiz:science', 'tujian_quiz:sport'];
+      legacyTjKeys.forEach(oldKey => {
+        const oldRec = s.tags[oldKey];
+        if (oldRec) {
+          const curMain = s.tags['tujian_quiz:main'];
+          if (!curMain || (typeof oldRec.latestScore === 'number' && (curMain.latestScore === null || oldRec.latestScore > curMain.latestScore))) {
+            s.tags['tujian_quiz:main'] = { ...oldRec };
+          }
+          delete s.tags[oldKey];
+        }
+      });
       if (!Array.isArray(s.tujianCollection)) s.tujianCollection = [];
       if (!Array.isArray(s.tujianRecentIds)) s.tujianRecentIds = [];
       if (!s.tujianUsedQuestions) s.tujianUsedQuestions = {};
-      if (!s.eval || !Array.isArray(s.eval.plan) || s.eval.plan.length !== 5) {
-        s.eval = { active: false, plan: buildRandomEvalPlan({}), lastTagByDim: {}, completedAt: null };
+      const planValid = s.version === 62
+        && s.eval
+        && Array.isArray(s.eval.plan)
+        && s.eval.plan.length === 5
+        && s.eval.plan.every((st, idx) => TAG_MAP[st.tagKey] && st.tagKey === FIXED_EVAL_LINEUP[idx].tagKey && st.levelIdx === 2);
+      if (!planValid) {
+        s.eval = { active: false, plan: buildFixedEvalPlan(), lastTagByDim: {}, completedAt: s.eval?.completedAt || null };
       }
+      s.version = 62;
       return s;
     }
   } catch {}

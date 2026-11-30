@@ -448,17 +448,23 @@ function renderFrameworkScreen() {
   document.getElementById('fwHeaderTitle').textContent = `${fw.icon} ${fw.name}`;
   document.getElementById('fwDescLine').textContent = fw.desc;
 
-  // 顶部标签切换栏（多标签并排展示，单标签也清晰展示并显示各自最佳）
+  // 顶部标签切换栏（多标签并排展示；单标签玩法自动收起冗余标签栏，界面一步到位！）
   const tabsBox = document.getElementById('fwTagTabs');
-  tabsBox.innerHTML = fw.tags.map(t => {
-    const tk = `${fw.id}:${t.tagId}`;
-    const r = ensureTagSave(tk);
-    const active = tk === currentTagKey;
-    return `<button class="tag-tab-btn ${active ? 'active' : ''}" onclick="switchFrameworkTag('${tk}')">
-      <div>${t.name}</div>
-      <div style="font-size:10px;font-weight:700;opacity:0.86;margin-top:2px">${r.bestLabel ? r.bestLabel : '未挑战'}</div>
-    </button>`;
-  }).join('');
+  if (fw.tags.length <= 1) {
+    tabsBox.style.display = 'none';
+    tabsBox.innerHTML = '';
+  } else {
+    tabsBox.style.display = 'grid';
+    tabsBox.innerHTML = fw.tags.map(t => {
+      const tk = `${fw.id}:${t.tagId}`;
+      const r = ensureTagSave(tk);
+      const active = tk === currentTagKey;
+      return `<button class="tag-tab-btn ${active ? 'active' : ''}" onclick="switchFrameworkTag('${tk}')">
+        <div>${t.name}</div>
+        <div style="font-size:10px;font-weight:700;opacity:0.86;margin-top:2px">${r.bestLabel ? r.bestLabel : '未挑战'}</div>
+      </button>`;
+    }).join('');
+  }
 
   const dimObj = DIM_MAP[tag.dim];
   document.getElementById('fwTagGoal').textContent = `🎯 ${tag.goalText}`;
@@ -492,7 +498,7 @@ function renderFrameworkScreen() {
   const extraBox = document.getElementById('fwExtraActionBox');
   if (fw.id === 'tujian_quiz') {
     extraBox.style.display = 'block';
-    extraBox.innerHTML = `<button class="btn btn-secondary" style="width:100%;padding:10px" onclick="openCollectionModal('${TujianStore.catName(tag.tagId)}')">📖 查看我的 100 卡图鉴（已点亮 ${save.tujianCollection.length}/100）</button>`;
+    extraBox.innerHTML = `<button class="btn btn-secondary" style="width:100%;padding:10px" onclick="openCollectionModal('全部')">📖 查看我的 100 卡图鉴（已点亮 ${save.tujianCollection.length}/100）</button>`;
   } else {
     extraBox.style.display = 'none';
     extraBox.innerHTML = '';
@@ -556,9 +562,10 @@ function launchTagGame(tagKey, levelIdx = 0, explicitSeed = null) {
     ? (explicitSeed >>> 0)
     : ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
 
-  // 动态切换场景化轻快/空灵 BGM
-  const calmSet = new Set(['tujian_quiz', 'memory_grid', 'reverse_span', 'card_match']);
-  SoundEngine.setScene(calmSet.has(meta.frameworkId) ? 'calm' : 'fast');
+  // 动态切换场景化 BGM（警察抓小偷等追逃动作用轻快马林巴律动；静态看图/数字记忆用空灵呼吸音垫）
+  const calmSet = new Set(['tujian_quiz', 'reverse_span', 'card_match']);
+  const isCalm = calmSet.has(meta.frameworkId) || tagKey === 'memory_grid:instant';
+  SoundEngine.setScene(isCalm ? 'calm' : 'fast');
 
   document.getElementById('playTitle').textContent = meta.fullTitle;
   const subEl = document.getElementById('playModeSub');
@@ -829,7 +836,7 @@ function settleTagGame(opts) {
         gameInfoLabel: `${meta.fullTitle} · ${metricText}`,
         mainScoreLabel: `${DIM_MAP[meta.dim].label} · 本局 ${score} 分`,
         grade,
-        nextPreviewHtml: `<b>下一局随机抽中：${TAG_MAP[plan[nextIdx].tagKey].fullTitle}</b><br/><span style="color:#475569">目标：${TAG_MAP[plan[nextIdx].tagKey].goalText}（查看期间不计时）</span>`,
+        nextPreviewHtml: `<b>下一项测评：${TAG_MAP[plan[nextIdx].tagKey].fullTitle}（L${plan[nextIdx].levelIdx + 1}）</b><br/><span style="color:#475569">目标：${TAG_MAP[plan[nextIdx].tagKey].goalText}（查看期间不计时）</span>`,
         btnText: `开始下一局（${nextIdx + 1}/5）→`,
         onNext: () => {
           sessionCtx.stepIdx = nextIdx;
@@ -1047,14 +1054,13 @@ function onResultHome() {
 }
 
 // =====================================================================
-// 7. 五维测评确认与推进（预告明确写清「框架名 · 标签名」及演示说明）
+// 7. 五维测评确认与推进（首次测评与重新测评统一固定 5 款黄金代表作 L3！）
 // =====================================================================
 function openEvalIntro(forceNew = false) {
   SoundEngine.click();
   const snap = getRadarSnapshot();
   if (forceNew || !save.eval.active) {
-    // 为尚未点亮的维度（或重测全部 5 维）按维度随机抽选标签
-    const newPlan = buildRandomEvalPlan(save.eval.lastTagByDim || {});
+    const newPlan = buildFixedEvalPlan();
     if (!forceNew && snap.litCount > 0 && snap.litCount < 5) {
       // 断点续测：已点亮的维度直接标记 done，只测剩余未点亮的维度！
       newPlan.forEach(st => {
@@ -1070,12 +1076,12 @@ function openEvalIntro(forceNew = false) {
   }
 
   const remaining = save.eval.plan.filter(s => !s.done);
-  const previewNames = remaining.map(s => `${DIM_MAP[s.dim].short}【${TAG_MAP[s.tagKey].fullTitle}】`).join(' → ');
+  const previewNames = remaining.map(s => `${DIM_MAP[s.dim].icon}${DIM_MAP[s.dim].short}【${TAG_MAP[s.tagKey].fullTitle} L${s.levelIdx + 1}】`).join(' → ');
   document.getElementById('evalIntroTitle').textContent = forceNew
-    ? '🎲 重新随机抽测五维'
-    : (remaining.length < 5 ? `继续点亮星盘（剩 ${remaining.length} 维）` : '五维能力测评');
+    ? '🎯 重新标准测评五维（全员 L3）'
+    : (remaining.length < 5 ? `继续点亮星盘（剩 ${remaining.length} 维）` : '五维脑力标准测评（L3）');
   document.getElementById('evalIntroList').innerHTML = `
-    <b>本次随机抽中的标签：</b><br/>${previewNames}
+    <b>本次固定标准题组（全员 L3 进阶档）：</b><br/>${previewNames}
   `;
   openModalWithPause('modalEvalIntro');
 }
@@ -1085,7 +1091,7 @@ function startOrResumeEval() {
   closeModal('modalEvalIntro');
   let nextIdx = save.eval.plan.findIndex(s => !s.done);
   if (nextIdx === -1) {
-    save.eval.plan = buildRandomEvalPlan(save.eval.lastTagByDim || {});
+    save.eval.plan = buildFixedEvalPlan();
     nextIdx = 0;
   }
   save.eval.active = true;

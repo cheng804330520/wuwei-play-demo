@@ -127,66 +127,84 @@ const GuideSystem = (() => {
         });
       } else if (fwId === 'memory_grid') {
         const isPath = tId === 'path';
-        box.insertAdjacentHTML('afterbegin', `
-          <div id="gdMemTip" style="font-size:12px;font-weight:800;color:#243447">${isPath ? '先看亮起先后顺序 1 → 2' : '先看亮起的蓝色位置'}</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;width:104px;height:98px">
-            <div id="gdM0" class="grid-cell"></div><div id="gdM1" class="grid-cell"></div>
-            <div id="gdM2" class="grid-cell"></div><div id="gdM3" class="grid-cell"></div>
-          </div>
-        `);
         if (!isPath) {
-          document.getElementById('gdM0').classList.add('lit');
-          document.getElementById('gdM3').classList.add('lit');
+          box.insertAdjacentHTML('afterbegin', `
+            <div id="gdMemTip" style="font-size:12px;font-weight:800;color:#0F172A">🐹 先看哪几个洞口探出小地鼠</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;width:108px;height:98px">
+              <div id="gdM0" class="grid-cell" style="background:#DCFCE7;font-size:20px">🐹</div>
+              <div id="gdM1" class="grid-cell" style="background:#DCFCE7"></div>
+              <div id="gdM2" class="grid-cell" style="background:#DCFCE7"></div>
+              <div id="gdM3" class="grid-cell" style="background:#DCFCE7;font-size:20px">🐹</div>
+            </div>
+          `);
           addDemoTimer(() => {
-            ['gdM0', 'gdM3'].forEach(k => document.getElementById(k)?.classList.remove('lit'));
-            const t = document.getElementById('gdMemTip'); if (t) t.textContent = '消失后凭记忆点出来';
-            moveHand(hand(), 41, 45, 420, () => document.getElementById('gdM0')?.classList.add('done'));
-          }, 1300);
+            ['gdM0', 'gdM3'].forEach(k => { const el = document.getElementById(k); if (el) el.textContent = ''; });
+            const t = document.getElementById('gdMemTip'); if (t) t.textContent = '缩回洞后把它们全揪出来！';
+            moveHand(hand(), 41, 45, 380, () => { const e = document.getElementById('gdM0'); if (e) { e.classList.add('done'); e.textContent = '🐹'; } });
+          }, 1200);
           addDemoTimer(() => {
-            moveHand(hand(), 59, 75, 420, () => document.getElementById('gdM3')?.classList.add('done'));
-          }, 2500);
+            moveHand(hand(), 59, 75, 380, () => { const e = document.getElementById('gdM3'); if (e) { e.classList.add('done'); e.textContent = '🐹'; } });
+          }, 2300);
         } else {
-          document.getElementById('gdM1').classList.add('lit-path');
-          document.getElementById('gdM1').textContent = '1';
+          // 警察抓小偷（无连线、无数字，复刻视频追逃）
+          box.insertAdjacentHTML('afterbegin', `
+            <div id="gdMemTip" style="font-size:12px;font-weight:800;color:#0F172A">🦹 盯紧小偷从「开始」跑到「结束」</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;width:112px;height:100px;background:#fff;padding:4px;border-radius:10px">
+              <div id="gdP0" class="chase-cell" style="font-size:11px"></div>
+              <div id="gdP1" class="chase-cell" style="font-size:11px"></div>
+              <div id="gdP2" class="chase-cell thief-lit" style="font-size:11px">开始🦹</div>
+              <div id="gdP3" class="chase-cell" style="font-size:11px"></div>
+            </div>
+          `);
           addDemoTimer(() => {
-            document.getElementById('gdM1')?.classList.remove('lit-path');
-            if (document.getElementById('gdM1')) document.getElementById('gdM1').textContent = '';
-            document.getElementById('gdM2')?.classList.add('lit-path');
-            if (document.getElementById('gdM2')) document.getElementById('gdM2').textContent = '2';
-          }, 900);
+            const p2 = document.getElementById('gdP2'), p0 = document.getElementById('gdP0');
+            if (p2) p2.textContent = '开始';
+            if (p0) { p0.classList.add('thief-lit'); p0.textContent = '🦹'; }
+          }, 550);
           addDemoTimer(() => {
-            document.getElementById('gdM2')?.classList.remove('lit-path');
-            if (document.getElementById('gdM2')) document.getElementById('gdM2').textContent = '';
-            const t = document.getElementById('gdMemTip'); if (t) t.textContent = '按 1 → 2 顺序依次点出';
-            moveHand(hand(), 59, 45, 400, () => { const e = document.getElementById('gdM1'); if (e) { e.classList.add('done'); e.textContent = '1'; } });
-          }, 1850);
+            const p0 = document.getElementById('gdP0'), p1 = document.getElementById('gdP1');
+            if (p0) p0.textContent = '';
+            if (p1) { p1.classList.add('thief-lit'); p1.textContent = '结束🦹'; }
+          }, 1100);
           addDemoTimer(() => {
-            moveHand(hand(), 41, 75, 400, () => { const e = document.getElementById('gdM2'); if (e) { e.classList.add('done'); e.textContent = '2'; } });
-          }, 2950);
+            ['gdP2', 'gdP0', 'gdP1'].forEach(k => document.getElementById(k)?.classList.remove('thief-lit'));
+            const p1 = document.getElementById('gdP1'); if (p1) p1.textContent = '结束';
+            const t = document.getElementById('gdMemTip'); if (t) t.textContent = '👮 痕迹消失！警察沿原路追过去';
+            moveHand(hand(), 41, 44, 340, () => {
+              document.getElementById('gdP2')?.classList.add('police-step');
+              const p0 = document.getElementById('gdP0'); if (p0) { p0.classList.add('police-step'); p0.textContent = '👮'; }
+            });
+          }, 1750);
+          addDemoTimer(() => {
+            moveHand(hand(), 59, 44, 340, () => {
+              ['gdP2', 'gdP0', 'gdP1'].forEach(k => document.getElementById(k)?.classList.add('route-complete'));
+              const p1 = document.getElementById('gdP1'); if (p1) p1.textContent = '抓获✓';
+            });
+          }, 2700);
         }
       } else if (fwId === 'disc_tap') {
         const isHold = tId === 'hold_back';
         box.insertAdjacentHTML('afterbegin', `
-          <div id="gdDiscTip" style="font-size:12px;font-weight:800;color:#243447">${isHold ? '红叉忍住停手 · 绿圆马上点' : '变绿前别抢跑，变绿立即点'}</div>
-          <div id="gdDisc" style="width:92px;height:92px;border-radius:50%;background:#1E3A5F;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:900">等待…</div>
+          <div id="gdDiscTip" style="font-size:12px;font-weight:800;color:#0F172A">${isHold ? '💣 红炸弹收手别碰 · 🎁 绿空投马上抢' : '🌌 流星变绿前别按，变绿瞬间抓拍'}</div>
+          <div id="gdDisc" style="width:92px;height:92px;border-radius:50%;background:#1E3A5F;color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:900">静候…</div>
         `);
         if (isHold) {
           addDemoTimer(() => {
             const d = document.getElementById('gdDisc');
-            if (d) { d.style.background = '#E11D48'; d.style.borderRadius = '20px'; d.textContent = '✕ 别点'; }
+            if (d) { d.style.background = '#E11D48'; d.style.borderRadius = '20px'; d.textContent = '💣 别碰'; }
             moveHand(hand(), 66, 56, -1);
-            const t = document.getElementById('gdDiscTip'); if (t) t.textContent = '✋ 红叉出现，手指停住不点！';
+            const t = document.getElementById('gdDiscTip'); if (t) t.textContent = '✋ 炸弹出现，立刻收手！';
           }, 800);
           addDemoTimer(() => {
             const d = document.getElementById('gdDisc');
-            if (d) { d.style.background = '#10B981'; d.style.borderRadius = '50%'; d.textContent = '● 点！'; }
-            const t = document.getElementById('gdDiscTip'); if (t) t.textContent = '✓ 绿圆出现，立刻点击！';
-            moveHand(hand(), 50, 58, 380, () => { const d2 = document.getElementById('gdDisc'); if (d2) d2.textContent = '✓ 命中'; });
+            if (d) { d.style.background = '#10B981'; d.style.borderRadius = '50%'; d.textContent = '🎁 抢！'; }
+            const t = document.getElementById('gdDiscTip'); if (t) t.textContent = '✓ 绿空投出现，马上点击！';
+            moveHand(hand(), 50, 58, 380, () => { const d2 = document.getElementById('gdDisc'); if (d2) d2.textContent = '✓ 抢到'; });
           }, 2350);
         } else {
           addDemoTimer(() => {
             const d = document.getElementById('gdDisc');
-            if (d) { d.style.background = '#10B981'; d.textContent = '点！'; }
+            if (d) { d.style.background = '#10B981'; d.textContent = '🌠 抓拍'; }
             moveHand(hand(), 50, 58, 360, () => { const d2 = document.getElementById('gdDisc'); if (d2) d2.textContent = '186ms ✓'; });
           }, 1450);
         }
@@ -467,50 +485,93 @@ const GuideSystem = (() => {
       });
     } else if (fwId === 'memory_grid') {
       const isPath = tId === 'path';
-      const targets = [1, 2];
-      let picked = [], recall = false;
-      mount.innerHTML = `
-        <div id="gpMemLabel" style="font-size:13px;font-weight:900;color:#243447">${isPath ? '记住亮起顺序 1 → 2…' : '记住亮起的 2 个格子…'}</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;width:124px;height:118px">
-          ${[0,1,2,3].map(i => `<button id="gpM${i}" class="choice-btn" style="min-height:52px;font-size:18px"></button>`).join('')}
-        </div>
-      `;
       if (!isPath) {
-        targets.forEach(idx => { const b = document.getElementById(`gpM${idx}`); if (b) b.style.background = '#93C5FD'; });
+        const targets = [1, 2];
+        let picked = [], recall = false;
+        mount.innerHTML = `
+          <div id="gpMemLabel" style="font-size:13px;font-weight:900;color:#0F172A">🐹 记住探头的 2 只小地鼠…</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;width:128px;height:118px">
+            ${[0,1,2,3].map(i => `<button id="gpM${i}" class="choice-btn" style="min-height:52px;font-size:20px;background:#DCFCE7"></button>`).join('')}
+          </div>
+        `;
+        targets.forEach(idx => { const b = document.getElementById(`gpM${idx}`); if (b) b.textContent = '🐹'; });
         addDemoTimer(() => {
-          targets.forEach(idx => { const b = document.getElementById(`gpM${idx}`); if (b) b.style.background = '#FFFFFF'; });
+          targets.forEach(idx => { const b = document.getElementById(`gpM${idx}`); if (b) b.textContent = ''; });
           recall = true;
-          const lb = document.getElementById('gpMemLabel'); if (lb) lb.textContent = '请把刚才亮过的 2 格点出来';
+          const lb = document.getElementById('gpMemLabel'); if (lb) lb.textContent = '请把刚才探头的 2 只小地鼠揪出来！';
         }, 1100);
+        [0,1,2,3].forEach(i => {
+          document.getElementById(`gpM${i}`).onclick = (e) => {
+            if (!recall || picked.includes(i)) return;
+            if (targets.includes(i)) {
+              picked.push(i);
+              SoundEngine.gopherPop(true);
+              e.currentTarget.classList.remove('fb-correct-outline');
+              e.currentTarget.classList.add('fb-ok');
+              e.currentTarget.textContent = '🐹';
+              if (picked.length >= targets.length) unlockChallengeBtn();
+            } else {
+              const need = targets.find(t => !picked.includes(t));
+              markPracticeWrong(document.getElementById(`gpM${need}`));
+            }
+          };
+        });
       } else {
-        const b1 = document.getElementById('gpM1'); if (b1) { b1.style.background = '#C4B5FD'; b1.textContent = '1'; }
+        // 警察抓小偷试手题：小偷从左下[开始](2) -> 左上(0) -> 右上[结束](1)
+        const targets = [2, 0, 1];
+        let picked = [], recall = false;
+        mount.innerHTML = `
+          <div id="gpMemLabel" style="font-size:12.5px;font-weight:900;color:#0F172A">🦹 盯紧小偷逃跑路线…</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;width:136px;height:122px;background:#fff;padding:5px;border-radius:12px">
+            ${[0,1,2,3].map(i => `<div id="gpM${i}" class="chase-cell" style="font-size:12px">${i === 2 ? '开始' : ''}</div>`).join('')}
+          </div>
+        `;
+        const c2 = document.getElementById('gpM2'), c0 = document.getElementById('gpM0'), c1 = document.getElementById('gpM1');
+        if (c2) { c2.classList.add('thief-lit'); c2.textContent = '开始🦹'; }
         addDemoTimer(() => {
-          if (b1) { b1.style.background = '#FFFFFF'; b1.textContent = ''; }
-          const b2 = document.getElementById('gpM2'); if (b2) { b2.style.background = '#C4B5FD'; b2.textContent = '2'; }
-        }, 700);
+          if (c2) c2.textContent = '开始';
+          if (c0) { c0.classList.add('thief-lit'); c0.textContent = '🦹'; }
+          SoundEngine.stepRun(0);
+        }, 480);
         addDemoTimer(() => {
-          const b2 = document.getElementById('gpM2'); if (b2) { b2.style.background = '#FFFFFF'; b2.textContent = ''; }
+          if (c0) c0.textContent = '';
+          if (c1) { c1.classList.add('thief-lit'); c1.textContent = '结束🦹'; }
+          SoundEngine.stepRun(1);
+        }, 960);
+        addDemoTimer(() => {
+          [c2, c0, c1].forEach(el => el?.classList.remove('thief-lit'));
+          if (c1) c1.textContent = '结束';
           recall = true;
-          const lb = document.getElementById('gpMemLabel'); if (lb) lb.textContent = '请按 1 → 2 先后顺序点击';
-        }, 1400);
+          const lb = document.getElementById('gpMemLabel');
+          if (lb) lb.textContent = '👮 从「开始」沿刚才路线点到「结束」！';
+        }, 1500);
+
+        [0,1,2,3].forEach(i => {
+          document.getElementById(`gpM${i}`).onclick = (e) => {
+            if (!recall || picked.includes(i)) return;
+            let matched = null;
+            if (picked.length === 0 && i === targets[0]) matched = [targets[0]];
+            else if (picked.length === 0 && i === targets[1]) matched = [targets[0], targets[1]];
+            else if (targets[picked.length] === i) matched = [i];
+
+            if (matched) {
+              matched.forEach(m => {
+                picked.push(m);
+                document.getElementById(`gpM${m}`)?.classList.add('police-step');
+              });
+              SoundEngine.policeStep(picked.length - 1);
+              e.currentTarget.classList.remove('fb-correct-outline');
+              if (picked.length >= targets.length) {
+                targets.forEach(m => document.getElementById(`gpM${m}`)?.classList.add('route-complete'));
+                unlockChallengeBtn('👮 咔嚓！抓捕成功！点下方正式出警');
+              }
+            } else {
+              const need = picked.length === 0 ? targets[0] : targets[picked.length];
+              markPracticeWrong(document.getElementById(`gpM${need}`), '走偏啦！请按小偷刚才走过的路线追捕');
+            }
+          };
+        });
       }
-      [0,1,2,3].forEach(i => {
-        document.getElementById(`gpM${i}`).onclick = (e) => {
-          if (!recall || picked.includes(i)) return;
-          const ok = isPath ? targets[picked.length] === i : targets.includes(i);
-          if (ok) {
-            picked.push(i);
-            SoundEngine.ok(picked.length);
-            e.currentTarget.classList.remove('fb-correct-outline');
-            e.currentTarget.classList.add('fb-ok');
-            if (isPath) e.currentTarget.textContent = String(picked.length);
-            if (picked.length >= targets.length) unlockChallengeBtn();
-          } else {
-            const need = isPath ? targets[picked.length] : targets.find(t => !picked.includes(t));
-            markPracticeWrong(document.getElementById(`gpM${need}`));
-          }
-        };
-      });
     } else if (fwId === 'disc_tap') {
       const isHold = tId === 'hold_back';
       let st = 'wait';
@@ -521,18 +582,18 @@ const GuideSystem = (() => {
       const arm = () => {
         st = 'wait';
         pad.className = 'reaction-pad';
-        pad.textContent = isHold ? '等绿圆…' : '等变绿…';
+        pad.textContent = isHold ? '等空投…' : '候流星…';
         if (isHold) {
           addDemoTimer(() => {
             st = 'nogo';
             pad.className = 'reaction-pad nogo-red';
-            pad.textContent = '✕ 别点！';
+            pad.textContent = '💣 别碰！';
             SoundEngine.holdStopTone();
             addDemoTimer(() => {
               if (st === 'nogo') {
                 st = 'go';
                 pad.className = 'reaction-pad go-green';
-                pad.textContent = '● 点我！';
+                pad.textContent = '🎁 抢空投！';
               }
             }, 950);
           }, 700);
@@ -540,7 +601,7 @@ const GuideSystem = (() => {
           addDemoTimer(() => {
             st = 'go';
             pad.className = 'reaction-pad go-green';
-            pad.textContent = '点我！';
+            pad.textContent = '🌠 抓拍！';
           }, 900);
         }
       };
@@ -552,7 +613,7 @@ const GuideSystem = (() => {
           unlockChallengeBtn();
         } else if (st !== 'done') {
           clearDemoTimers();
-          markPracticeWrong(null, st === 'nogo' ? '红叉要忍住别点！重新给你发一次信号' : '还没变绿算抢跑！重新给你发一次');
+          markPracticeWrong(null, st === 'nogo' ? '红炸弹千万别碰！重新发一次空投' : '流星还没出现！重新观星一次');
           addDemoTimer(arm, 800);
         }
       };
