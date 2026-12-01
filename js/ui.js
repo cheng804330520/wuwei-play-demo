@@ -24,8 +24,13 @@ let sessionCtx = { type: 'free', returnToFramework: false };
 let pendingConfirmAction = null;
 let lastSettleSnapshot = null;
 let resumeGuardTimer = null;
+let settleGuardUntil = 0; // BUG-02：结算页 850ms 防误触冷却锁
 let secretTapCount = 0;
 let secretTapResetTimer = null;
+
+function isSettleGuarded() {
+  return performance.now() < settleGuardUntil;
+}
 
 function applyMotionPreference() {
   const sysReduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -73,6 +78,11 @@ function showScreen(screenId) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   const el = document.getElementById(screenId);
   if (el) el.classList.add('active');
+
+  if (screenId === 'screenSettle') {
+    // BUG-02：倒计时归零瞬间进入结算页时加 850ms 按钮防误触冷却锁
+    settleGuardUntil = performance.now() + 850;
+  }
 
   const shell = document.getElementById('phoneShell');
   if (shell) {
@@ -601,15 +611,17 @@ function launchTagGame(tagKey, levelIdx = 0, explicitSeed = null) {
   const shortTitle = meta.shortTitle || meta.name;
   document.getElementById('playTitlePill').textContent = `${shortTitle} · ${dimObj.label}`;
 
-  // 2) 测评模式专属 5 段进度条（自由选关隐藏）
+  // 2) 测评模式专属 5 段进度条（BUG-04：进度条与文字进度严格共用同一 1-based stepIdx）
   const evalSegWrap = document.getElementById('playEvalSegWrap');
   if (sessionCtx.type === 'eval') {
+    const safeStepIdx = Math.max(0, Math.min(4, Number(sessionCtx.stepIdx) || 0));
+    sessionCtx.stepIdx = safeStepIdx;
     evalSegWrap.classList.add('show');
     renderEvalSegBarsInto(
       'playEvalSegBars',
       'playEvalSegText',
-      sessionCtx.stepIdx,
-      `第 ${sessionCtx.stepIdx + 1}/5 维 · ${dimObj.label}`,
+      safeStepIdx,
+      `第 ${safeStepIdx + 1}/5 维 · ${dimObj.label}`,
       false
     );
   } else {
@@ -941,14 +953,15 @@ function renderFullEvalSettleScreen() {
     weakActionEl.style.display = 'none';
   }
 
-  // 主次按钮（第 6 节 & P0：主按钮「再测一次」直接进第 1 维，不弹确认框；次级按钮「回首页看看」回到已测首页）
+  // 主次按钮（BUG-02：带 850ms 防误触冷却锁）
   const mainBtn = document.getElementById('settleMainBtn');
   mainBtn.textContent = snap.full ? '再测一次' : `继续测完剩余 ${snap.remainCount} 维 →`;
-  mainBtn.onclick = () => startOrResumeEval(snap.full);
+  mainBtn.onclick = () => { if (!isSettleGuarded()) startOrResumeEval(snap.full); };
 
   const secBtn = document.getElementById('settleSecBtn');
   secBtn.textContent = '回首页看看';
   secBtn.onclick = () => {
+    if (isSettleGuarded()) return;
     SoundEngine.click();
     sessionCtx = { type: 'free', returnToFramework: false };
     goHome();
@@ -957,7 +970,7 @@ function renderFullEvalSettleScreen() {
   const thirdLink = document.getElementById('settleThirdLink');
   thirdLink.style.display = 'inline-block';
   thirdLink.textContent = '生成五维报告海报';
-  thirdLink.onclick = () => openShareCardModal('eval');
+  thirdLink.onclick = () => { if (!isSettleGuarded()) openShareCardModal('eval'); };
 
   showScreen('screenSettle');
 }
@@ -995,7 +1008,11 @@ function renderEvalInterStepScreen(nextIdx) {
   );
 
   document.getElementById('settleBigScore').textContent = String(curInfo.score);
-  document.getElementById('settleConclusion').textContent = `${DIM_MAP[curInfo.meta.dim].label}本局得分 · ${getSingleGameShortComment(curInfo.score, curInfo.isNewRecord)}`;
+  // BUG-05：测评局间文案与按钮严格匹配，绝不出现“再来一局”矛盾文案
+  const evalStepComment = curInfo.score >= 85
+    ? '发挥出色，乘胜挑战下一维！'
+    : (curInfo.score >= 65 ? '稳步推进，继续挑战下一维！' : '热身完毕，继续挑战下一维！');
+  document.getElementById('settleConclusion').textContent = `${DIM_MAP[curInfo.meta.dim].label}本局得分 · ${evalStepComment}`;
 
   document.getElementById('settleRadarCard').style.display = 'none';
   document.getElementById('settleDimBarsCard').style.display = 'none';
@@ -1009,6 +1026,7 @@ function renderEvalInterStepScreen(nextIdx) {
   const mainBtn = document.getElementById('settleMainBtn');
   mainBtn.textContent = `下一维：${nextDim.label} →`;
   mainBtn.onclick = () => {
+    if (isSettleGuarded()) return;
     SoundEngine.click();
     sessionCtx = { type: 'eval', stepIdx: nextIdx };
     launchTagGame(nextStep.tagKey, nextStep.levelIdx);
@@ -1017,6 +1035,7 @@ function renderEvalInterStepScreen(nextIdx) {
   const secBtn = document.getElementById('settleSecBtn');
   secBtn.textContent = '先回首页（进度已存）';
   secBtn.onclick = () => {
+    if (isSettleGuarded()) return;
     SoundEngine.click();
     sessionCtx = { type: 'free', returnToFramework: false };
     goHome();
@@ -1055,6 +1074,7 @@ function renderSingleGameSettleScreen(info) {
   const mainBtn = document.getElementById('settleMainBtn');
   mainBtn.textContent = '再来一局';
   mainBtn.onclick = () => {
+    if (isSettleGuarded()) return;
     SoundEngine.click();
     sessionCtx = { type: 'free', returnToFramework: true };
     launchTagGame(info.tagKey, info.levelIdx);
@@ -1063,6 +1083,7 @@ function renderSingleGameSettleScreen(info) {
   const secBtn = document.getElementById('settleSecBtn');
   secBtn.textContent = '换个游戏';
   secBtn.onclick = () => {
+    if (isSettleGuarded()) return;
     SoundEngine.click();
     sessionCtx = { type: 'free', returnToFramework: false };
     openLibraryScreen(info.meta.dim);
@@ -1072,6 +1093,7 @@ function renderSingleGameSettleScreen(info) {
   thirdLink.style.display = 'inline-block';
   thirdLink.textContent = '回首页';
   thirdLink.onclick = () => {
+    if (isSettleGuarded()) return;
     SoundEngine.click();
     sessionCtx = { type: 'free', returnToFramework: false };
     goHome();
@@ -1249,6 +1271,20 @@ function openShareCardModal() {
     document.getElementById('shareCardImg').src = canvas.toDataURL('image/png');
   } catch {}
   openModalWithPause('modalShareCard');
+}
+
+// BUG-07：支持 PC 端一键下载五维报告海报 PNG
+function downloadShareCardPng() {
+  SoundEngine.click();
+  const img = document.getElementById('shareCardImg');
+  if (!img || !img.src) return;
+  const a = document.createElement('a');
+  a.href = img.src;
+  a.download = `五维脑力报告_${getTodayKey()}.png`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  showToast('已开始下载报告海报');
 }
 
 // 启动初始化

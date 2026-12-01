@@ -938,7 +938,7 @@ function runTujianQuiz(stage, tagId, levelIdx) {
         </div>
         <div class="tj-card-box">
           <div class="tj-img-wrap">
-            <img src="${card.imgUrl}" alt="${card.title}" />
+            <img src="${card.imgUrl}" alt="${card.title}" onerror="this.onerror=null;this.style.opacity='0.35';this.parentElement.insertAdjacentHTML('beforeend','<div style=\\'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:var(--ink)\\'>插画加载中，可直接点击下方翻面</div>')" />
           </div>
           <div style="padding:8px 11px;text-align:left">
             <div style="font-size:15px;font-weight:900;color:#0F172A">${card.id}. ${card.title} <span style="font-size:11px;color:#64748B">· ${card.category}</span></div>
@@ -984,7 +984,7 @@ function runTujianQuiz(stage, tagId, levelIdx) {
           <div class="hud-target">翻面四选一 <span class="hud-badge">${rIdx + 1}/${roundCards.length}</span></div>
           <span style="font-size:11.5px;font-weight:900;padding:3px 9px;border-radius:99px;background:${isKnow ? '#F5F3FF' : '#EFF6FF'};color:${isKnow ? '#6D28D9' : '#2563EB'}">${isKnow ? '知识题 · 图中可验证' : '细节题 · 四选一'}</span>
         </div>
-        <div class="rule-banner" style="font-size:16px;padding:12px">${curQ.stem}</div>
+        <div class="tj-question-stem">${curQ.stem}</div>
         <div class="tj-opt-list ${hasLongOpt ? 'long-opts' : ''}" id="tjOpts">
           ${options4.map((opt, i) => `<button class="tj-opt-btn" data-idx="${i}">${letters[i]}. ${opt}</button>`).join('')}
         </div>
@@ -1127,7 +1127,7 @@ function renderCollectionGallery(cards) {
     d.className = 'col-item' + (unlocked ? '' : ' locked');
     d.innerHTML = unlocked
       ? `<img src="${card.imgUrl}" loading="lazy" alt="${card.title}"/><div class="col-title">${card.id}.${card.title}</div>`
-      : `<div class="col-locked-box">？</div><div class="col-title">${card.id}.${card.title}</div>`;
+      : `<div class="col-locked-box"><span>🔒</span><span class="col-locked-sub">答对解锁</span></div><div class="col-title">${card.id}.${card.title}</div>`;
     if (unlocked) {
       d.onclick = () => {
         SoundEngine.click();
@@ -1213,7 +1213,8 @@ function runSeqGrid(stage, tagId, levelIdx) {
   let boardVals = seededShuffle(rawArr, makeRoundRng(0));
 
   let stepIdx = 0, errors = 0, switchErrors = 0, playing = false, startAt = 0;
-  const fontSz = cols === 3 ? '28px' : cols === 4 ? '24px' : cols === 5 ? '20px' : '16px';
+  // BUG-10：按阶数放大字号并加粗高对比，确保 3x3~6x6 饱满醒目
+  const fontSz = cols === 3 ? '36px' : cols === 4 ? '28px' : cols === 5 ? '22px' : '17px';
   const isRev = tagId === 'reverse';
 
   const roleLabel = tagId === 'schulte' ? '🚨 拆弹引线' : (tagId === 'alt' ? '🔑 双频密码' : '🚀 倒数点火');
@@ -1252,8 +1253,9 @@ function runSeqGrid(stage, tagId, levelIdx) {
       el.style.color = isLetter ? '#6741D9' : '#1864AB';
       el.style.borderColor = isLetter ? '#C4B5FD' : '#93C5FD';
     } else {
-      el.style.background = colorMode ? (PALETTE[idx % PALETTE.length] + '24') : '#FFFFFF';
-      el.style.color = PALETTE[Number(val) % PALETTE.length];
+      // BUG-10：舒尔特改用高对比深炭紫 #3B1470（对比度 ≥ 11:1），彻底消除浅色字看不清问题
+      el.style.background = colorMode ? (PALETTE[idx % PALETTE.length] + '22') : '#FFFFFF';
+      el.style.color = '#3B1470';
     }
   };
 
@@ -1271,6 +1273,12 @@ function runSeqGrid(stage, tagId, levelIdx) {
         SoundEngine.ok(streakCount);
         c.classList.add('flash-ok');
         addTimeout(() => c.classList.remove('flash-ok'), 260);
+        // BUG-10：舒尔特已点数字置灰并带轻打勾标识，一眼区分已点与待点
+        if (tagId === 'schulte' && !swapMode) {
+          c.style.opacity = '0.38';
+          c.style.background = '#EDE9FE';
+          c.innerHTML = `${curVal}<span style="position:absolute;right:4px;top:2px;font-size:10px;color:#10B981">✓</span>`;
+        }
         stepIdx++;
         currentProgressPct = Math.round((stepIdx / seq.length) * 100);
 
@@ -1373,11 +1381,12 @@ function runSeqGrid(stage, tagId, levelIdx) {
 function runRuleShift(stage, levelIdx) {
   const tagKey = 'rule_shift:main';
   const lvl = Math.max(0, Math.min(5, levelIdx));
+  // BUG-16：彻底移除易混淆橙色，改用高对比色弱友好四原色（正红/钴蓝/翠绿/明黄深描边）
   const COLORS = [
-    { id: 'red', name: '颜色', hex: '#E5484D' },
-    { id: 'blue', name: '颜色', hex: '#1C7ED6' },
-    { id: 'green', name: '颜色', hex: '#16A34A' },
-    { id: 'amber', name: '颜色', hex: '#EA580C' }
+    { id: 'red',    name: '颜色', hex: '#E53935', stroke: '#B71C1C' },
+    { id: 'blue',   name: '颜色', hex: '#1E88E5', stroke: '#0D47A1' },
+    { id: 'green',  name: '颜色', hex: '#2E7D32', stroke: '#1B5E20' },
+    { id: 'yellow', name: '颜色', hex: '#F9A825', stroke: '#B45309' }
   ];
   const SHAPES = ['circle', 'square', 'triangle', 'star'];
   const COUNTS = [1, 2, 3, 4];

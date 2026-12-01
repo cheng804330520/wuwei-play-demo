@@ -1026,11 +1026,16 @@ function runQuickSort(stage, levelIdx) {
 
     const el = document.createElement('div');
     el.className = 'sort-item';
-    el.style.marginLeft = `${-47 + Math.round((rng() - 0.5) * 44)}px`;
+    el.style.marginLeft = `${-48 + Math.round((rng() - 0.5) * 44)}px`;
     el.textContent = label;
-    el.style.top = '-52px';
+    el.style.top = '4px';
+    el.style.opacity = '0.2';
+    el.style.transition = 'opacity 0.16s ease';
     stg.appendChild(el);
-    items.push({ id: seq++, cat, label, spawnedAt: vNow, fallDur: cfg.fallMs, el });
+    requestAnimationFrame(() => { el.style.opacity = '1'; });
+    // BUG-03：L1 前 4 个物资降低初速平滑起步
+    const speedFactor = (lvl === 0 && seq < 4) ? 1.25 : 1.0;
+    items.push({ id: seq++, cat, label, spawnedAt: vNow, fallDur: Math.round(cfg.fallMs * speedFactor), el });
   };
 
   const finishSort = () => {

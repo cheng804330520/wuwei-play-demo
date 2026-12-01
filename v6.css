@@ -772,31 +772,31 @@ button, input, textarea {
   display: none;
 }
 
-/* 首局 1.2 秒非阻断手势浮层（可点穿 pointer-events:none，第 8 节） */
+/* 首局非阻断手势浮层（BUG-01：锚定棋盘顶部安全区，绝不压中央格，pointer-events:none） */
 @keyframes floatGuideHand {
-  0% { opacity: 0; transform: translate(-50%, -40%) scale(0.9); }
-  20% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-  55% { opacity: 1; transform: translate(-50%, -50%) scale(0.88); }
-  80% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-  100% { opacity: 0; transform: translate(-50%, -54%) scale(0.96); }
+  0% { opacity: 0; transform: translate(-50%, -6px) scale(0.94); }
+  15% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  85% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -4px) scale(0.96); }
 }
 .first-play-gesture {
   position: absolute;
   left: 50%;
-  top: 52%;
+  top: 8px;
   z-index: 25;
   pointer-events: none;
-  background: rgba(59, 20, 112, 0.86);
+  background: rgba(59, 20, 112, 0.90);
   color: #FFFFFF;
-  padding: 8px 16px;
+  padding: 6px 14px;
   border-radius: var(--r-pill);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   white-space: nowrap;
-  animation: floatGuideHand 1.2s ease forwards;
+  box-shadow: 0 6px 14px rgba(59, 20, 112, 0.24);
+  animation: floatGuideHand 2.2s ease forwards;
 }
 
 /* 局内 85% 白色暂停遮罩 + 0.8s 恢复防误触缓冲层（第 5 & 8 节） */
@@ -1522,11 +1522,12 @@ button, input, textarea {
 .sort-stage {
   position: relative;
   width: 100%;
-  max-width: 316px;
-  height: 188px;
+  max-width: 326px;
+  height: 224px;
   background: var(--bg);
   border-radius: var(--r-btn);
   overflow: hidden;
+  touch-action: none;
 }
 @keyframes beltRoll {
   from { background-position: 0 0; }
@@ -1622,10 +1623,22 @@ button, input, textarea {
 .wcst-card.wcst-err { background: var(--weak-card-bg); border-color: var(--accent); animation: bubbleWrongShake 0.24s ease; }
 .dir-pad { display: grid; grid-template-columns: repeat(3, 76px); grid-template-rows: repeat(2, 50px); gap: 8px; justify-content: center; }
 
-/* 图鉴问答 */
+/* 图鉴问答（BUG-08：独立题干样式 + 保证插画容器稳定高度） */
 .tj-card-box { width: 100%; max-width: 326px; background: var(--bg); border-radius: var(--r-btn); overflow: hidden; }
-.tj-img-wrap { position: relative; width: 100%; aspect-ratio: 3 / 2; background: var(--lavender); overflow: hidden; }
+.tj-img-wrap { position: relative; width: 100%; min-height: 154px; aspect-ratio: 3 / 2; background: var(--lavender); overflow: hidden; }
 .tj-img-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tj-question-stem {
+  width: 100%;
+  max-width: 326px;
+  background: var(--lavender);
+  color: var(--ink);
+  border-radius: 16px;
+  padding: 12px 14px;
+  font-size: 15.5px;
+  font-weight: 900;
+  line-height: 1.4;
+  text-align: center;
+}
 .tj-red-spot {
   position: absolute; width: 52px; height: 52px; border-radius: 50%;
   border: 4px solid var(--accent); background: rgba(219, 39, 119, 0.16);
@@ -1669,14 +1682,38 @@ button, input, textarea {
   position: absolute; inset: 0; border-radius: var(--r-btn); background: rgba(59, 20, 112, 0.82);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #FFFFFF; z-index: 18;
 }
+/* BUG-13：抓地鼠常驻 3x3/4x4 网格边框与椭圆洞口阴影轮廓，缩回后不留纯空白 */
 .burrow-cell {
-  position: relative; background: #ECFDF5; border-radius: 14px;
-  display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden;
+  position: relative;
+  background: #ECFDF5;
+  border: 2px solid #86EFAC;
+  border-radius: 14px;
+  box-shadow: inset 0 -4px 8px rgba(6, 78, 59, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+  aspect-ratio: 1;
 }
-.burrow-cell .gopher-svg { transform: translateY(115%) scale(0.7); opacity: 0; transition: transform 0.18s ease, opacity 0.14s ease; }
+.burrow-cell::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 10%;
+  width: 68%;
+  height: 24%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: rgba(6, 78, 59, 0.24);
+  box-shadow: inset 0 3px 5px rgba(6, 78, 59, 0.35);
+  pointer-events: none;
+  z-index: 1;
+}
+.burrow-cell .gopher-svg { position: relative; z-index: 2; transform: translateY(115%) scale(0.7); opacity: 0; transition: transform 0.18s ease, opacity 0.14s ease; }
 .burrow-cell.peek .gopher-svg, .burrow-cell.caught .gopher-svg { transform: translateY(-4%) scale(1); opacity: 1; }
 .burrow-cell.caught { background: #DCFCE7; border: 2px solid var(--mint); }
-.burrow-cell.miss { background: var(--weak-card-bg); animation: bubbleWrongShake 0.24s ease; }
+.burrow-cell.miss { background: var(--weak-card-bg); border-color: var(--accent); animation: bubbleWrongShake 0.24s ease; }
 
 .pop-particle {
   position: absolute; width: 7px; height: 7px; border-radius: 50%; pointer-events: none;
@@ -1687,12 +1724,17 @@ button, input, textarea {
   to { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.3); }
 }
 
-/* 图鉴画册网格 */
-.collection-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-height: 50dvh; overflow-y: auto; padding: 2px; }
+/* 图鉴画册网格（BUG-09：底部留足 24px 缓冲防腰斩，未解锁态剪影+小锁标识） */
+.collection-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-height: 50dvh; overflow-y: auto; padding: 2px 2px 24px; }
 .col-item { background: var(--bg); border-radius: 14px; overflow: hidden; padding-bottom: 5px; cursor: pointer; }
 .col-item img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; display: block; }
-.col-item.locked { opacity: 0.65; }
-.col-locked-box { width: 100%; aspect-ratio: 3 / 2; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 900; color: var(--muted); background: var(--lavender); }
+.col-item.locked { opacity: 0.85; border: 1.5px dashed #C4B5FD; }
+.col-locked-box {
+  width: 100%; aspect-ratio: 3 / 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-size: 16px; font-weight: 800; color: var(--muted);
+  background: linear-gradient(135deg, #F4F1FA 0%, #EDE9FE 100%);
+}
+.col-locked-sub { font-size: 9.5px; font-weight: 700; color: var(--muted); }
 .col-title { font-size: 11px; font-weight: 800; color: var(--ink); margin-top: 4px; text-align: center; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* =====================================================================
