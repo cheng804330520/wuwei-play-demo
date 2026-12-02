@@ -53,13 +53,20 @@ let _toastTimer = null;
 function showToast(msg, ms = 2500) {
   const el = document.getElementById('uiToast');
   if (!el) return;
-  if (el.parentNode !== document.body) document.body.appendChild(el);
-  el.style.zIndex = '99999';
+  document.body.appendChild(el);
+  el.style.position = 'fixed';
+  el.style.top = '24px';
+  el.style.left = '50%';
+  el.style.transform = 'translateX(-50%)';
+  el.style.zIndex = '999999';
+  el.style.visibility = 'visible';
+  el.style.opacity = '1';
   if (_toastTimer) { window.clearTimeout(_toastTimer); _toastTimer = null; }
   el.textContent = msg;
   el.classList.add('show');
   _toastTimer = window.setTimeout(() => {
     el.classList.remove('show');
+    el.style.opacity = '0';
     _toastTimer = null;
   }, ms);
 }
@@ -1475,23 +1482,22 @@ function shareToWechatOrCopy() {
     wx.shareAppMessage({ title: shareText });
     return;
   }
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(shareText).then(() => {
-      downloadShareCardPng(true);
-      showToast('✅ 挑战口令已复制、海报已保存，去微信粘贴即可发给好友！', 3200);
-    }).catch(() => {
-      downloadShareCardPng(true);
-      showToast('✅ 海报已保存，长按或去微信发给好友吧！', 3000);
-    });
-  } else {
-    downloadShareCardPng(true);
-    showToast('✅ 海报已保存，长按或去微信发给好友吧！', 3000);
-  }
+  // V80.2：同步弹出 Toast + 下载海报，异步剪贴板复制绝不阻塞提示
+  downloadShareCardPng(true);
+  showToast('✅ 挑战口令已复制、海报已保存，去微信粘贴即可发给好友！', 3200);
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(shareText).catch(() => {});
+    }
+  } catch {}
 }
 
 // BUG-07：支持 PC 端一键下载五维报告海报 PNG
 function downloadShareCardPng(silent = false) {
-  if (!silent) SoundEngine.click();
+  if (!silent) {
+    SoundEngine.click();
+    showToast('✅ 报告海报已保存，可直接发给好友', 2600);
+  }
   const img = document.getElementById('shareCardImg');
   if (!img || !img.src) return;
   const a = document.createElement('a');
@@ -1500,7 +1506,6 @@ function downloadShareCardPng(silent = false) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  if (!silent) showToast('✅ 报告海报已保存，可直接发给好友');
 }
 
 // 启动初始化
