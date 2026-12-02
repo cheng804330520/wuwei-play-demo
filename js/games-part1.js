@@ -719,7 +719,8 @@ function runBinaryJudge(stage, tagId, levelIdx) {
     if (qIdx >= totalQ) { finishBinary(); return; }
     isGameInProgress = true;
     currentProgressPct = Math.round((qIdx / totalQ) * 100);
-    // V4-10：切入下一题时彻底清空题干卡状态与按钮残红/绿框
+    // V4-10 & V5-02：切入下一题时失焦并彻底清空题干卡状态与按钮残红/绿框
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     shellEl.className = 'timed-q-shell';
     shellEl.style.background = '';
     choicesWrap.innerHTML = '';
@@ -761,8 +762,8 @@ function runBinaryJudge(stage, tagId, levelIdx) {
       mistakeLabel = `${eqTxt}（实为${isTrue ? '对' : '错'}）`;
       qBody.innerHTML = `<div style="font-size:${lvl >= 3 ? '30px' : '38px'};font-weight:900;color:#0F172A">${eqTxt}</div>`;
       choicesWrap.innerHTML = `
-        <button class="choice-btn btn-neg-idle" id="bjBtn0">✕ 错</button>
-        <button class="choice-btn btn-pos-idle" id="bjBtn1">✓ 对</button>
+        <button class="choice-btn" id="bjBtn0">✕ 错</button>
+        <button class="choice-btn" id="bjBtn1">✓ 对</button>
       `;
     } else if (tagId === 'compare') {
       // 比大小：直接点两个数字卡片本身！不显示底部勾叉
@@ -1137,7 +1138,8 @@ function runQuickSort(stage, levelIdx) {
         currentMistakes.push(`漏接了「${it.label}」`);
         updateHud();
       } else {
-        it.el.style.top = (-48 + prog * 214).toFixed(1) + 'px';
+        // V5-05：从掉落区内部 14px 淡入出生并匀速滑落，彻底不碰顶边硬裁切
+        it.el.style.top = (14 + prog * 166).toFixed(1) + 'px';
       }
     }
     addRaf(frame);
@@ -1770,4 +1772,151 @@ function runPinNeedle(stage, levelIdx) {
   // V4-12：同步绘制首帧，彻底消除进局约 1 秒纯白闪烁
   draw(GameClock.now());
   addRaf(draw);
+}
+
+// ---------------------------------------------------------------------
+// 框架 16：《颜色字大作战（Stroop 升级版）》 (color_stroop:main) — 抑制力新玩法（V5-07）
+// - 高对比安全四原色（正红/钴蓝/翠绿/明黄，严禁橙色）+ 图形角标色弱友好
+// - 200ms 切题弹入动效；答错清空连击并扣 1.5 秒；L1-L3 单指令，L4-L6 双指令切换
+// ---------------------------------------------------------------------
+function runColorStroop(stage, levelIdx) {
+  const tagKey = 'color_stroop:main';
+  const lvl = Math.max(0, Math.min(5, levelIdx));
+  const COLORS = [
+    { id: 'red',    name: '红', hex: '#E53935', fg: '#FFFFFF', shape: '●' },
+    { id: 'blue',   name: '蓝', hex: '#1E88E5', fg: '#FFFFFF', shape: '■' },
+    { id: 'green',  name: '绿', hex: '#2E7D32', fg: '#FFFFFF', shape: '▲' },
+    { id: 'yellow', name: '黄', hex: '#D97706', bg: '#F9A825', fg: '#111827', shape: '◆' }
+  ];
+  const cfgs = [
+    { dur: 35, opts: 3, incong: 0.50, mode: 'ink',    shuffleEvery: 0, tintedBtns: false, target: 16 },
+    { dur: 40, opts: 4, incong: 0.70, mode: 'ink',    shuffleEvery: 0, tintedBtns: false, target: 20 },
+    { dur: 40, opts: 4, incong: 0.85, mode: 'ink',    shuffleEvery: 5, tintedBtns: false, target: 22 },
+    { dur: 45, opts: 4, incong: 0.85, mode: 'switch', shuffleEvery: 0, tintedBtns: false, target: 24 },
+    { dur: 45, opts: 4, incong: 0.90, mode: 'rand',   shuffleEvery: 0, tintedBtns: true,  target: 25 },
+    { dur: 45, opts: 4, incong: 0.95, mode: 'rand',   shuffleEvery: 4, tintedBtns: true,  target: 27 }
+  ];
+  const cfg = cfgs[lvl];
+
+  let ok = 0, wrong = 0, qIdx = 0, penaltyMs = 0, ended = false, locked = false;
+  let curAsk = 'ink'; // 'ink' | 'word'
+  let btnOrder = COLORS.slice(0, cfg.opts);
+  const startedAtV = GameClock.now();
+  isGameInProgress = true;
+
+  stage.innerHTML = `
+    <div class="hud-bar">
+      <div class="hud-target" id="csTaskPill" style="color:var(--primary)">任务：选【字的颜色】</div>
+      <div style="font-size:13px;font-weight:900;color:var(--ink)" id="csStat">对 0 · 错 0</div>
+    </div>
+    <div class="timed-q-shell" id="csShell" style="min-height:132px">
+      <div id="csWord" style="font-size:66px;font-weight:900;line-height:1.1">红</div>
+    </div>
+    <div id="csChoices" style="display:grid;grid-template-columns:repeat(${cfg.opts === 3 ? 3 : 2}, 1fr);gap:10px;width:100%;max-width:320px"></div>
+  `;
+
+  const taskPill = document.getElementById('csTaskPill');
+  const wordEl = document.getElementById('csWord');
+  const choicesEl = document.getElementById('csChoices');
+  const statEl = document.getElementById('csStat');
+
+  let curAnswerId = 'red';
+
+  const renderNext = () => {
+    if (ended) return;
+    const rng = makeRoundRng(qIdx * 23 + 11);
+    if (cfg.mode === 'switch' && qIdx > 0 && qIdx % 6 === 0) {
+      curAsk = curAsk === 'ink' ? 'word' : 'ink';
+      SoundEngine.swap();
+    } else if (cfg.mode === 'rand') {
+      curAsk = rng() < 0.5 ? 'ink' : 'word';
+    } else {
+      curAsk = 'ink';
+    }
+    if (cfg.shuffleEvery > 0 && qIdx > 0 && qIdx % cfg.shuffleEvery === 0) {
+      btnOrder = seededShuffle(btnOrder, rng);
+    }
+
+    taskPill.textContent = curAsk === 'ink' ? '🎨 选【字的颜色】' : '📖 选【字的含义】';
+    taskPill.style.color = curAsk === 'ink' ? 'var(--primary)' : 'var(--accent)';
+
+    const pool = COLORS.slice(0, cfg.opts);
+    const wordObj = pool[Math.floor(rng() * pool.length)];
+    const isIncong = rng() < cfg.incong;
+    const others = pool.filter(c => c.id !== wordObj.id);
+    const inkObj = isIncong ? others[Math.floor(rng() * others.length)] : wordObj;
+    curAnswerId = curAsk === 'ink' ? inkObj.id : wordObj.id;
+
+    wordEl.classList.remove('stroop-word-pop');
+    void wordEl.offsetWidth;
+    wordEl.textContent = wordObj.name;
+    wordEl.style.color = inkObj.hex;
+    wordEl.classList.add('stroop-word-pop');
+
+    choicesEl.innerHTML = '';
+    btnOrder.forEach((c, idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'choice-btn';
+      btn.style.minHeight = '56px';
+      btn.style.fontSize = '18px';
+      if (cfg.tintedBtns) {
+        const fakeBg = pool[(idx + qIdx + 1) % pool.length];
+        btn.style.background = fakeBg.bg || fakeBg.hex;
+        btn.style.color = fakeBg.fg;
+      }
+      btn.textContent = `${c.shape} ${c.name}`;
+      btn.onclick = () => {
+        if (ended || locked) return;
+        locked = true;
+        if (c.id === curAnswerId) {
+          ok++;
+          streakCount++;
+          SoundEngine.ok(streakCount);
+          HudBridge.addScore(10, streakCount);
+          btn.classList.add('fb-ok');
+        } else {
+          wrong++;
+          streakCount = 0;
+          penaltyMs += 1500; // 答错清空连击并扣 1.5 秒
+          SoundEngine.err();
+          HudBridge.resetCombo();
+          btn.classList.add('fb-err');
+          currentMistakes.push(`第 ${qIdx + 1} 题误选「${c.name}」（应选${curAsk === 'ink' ? '字色' : '字义'}）`);
+        }
+        qIdx++;
+        statEl.textContent = `对 ${ok} · 错 ${wrong}`;
+        addTimeout(() => {
+          locked = false;
+          renderNext();
+        }, 160);
+      };
+      choicesEl.appendChild(btn);
+    });
+  };
+
+  renderNext();
+
+  addInterval(() => {
+    if (ended) return;
+    const elapsedSec = (GameClock.now() - startedAtV + penaltyMs) / 1000;
+    const remainSec = Math.max(0, cfg.dur - elapsedSec);
+    HudBridge.setTimerDisplay(remainSec, true);
+    HudBridge.setProgressPct((elapsedSec / cfg.dur) * 100);
+    if (remainSec <= 0) {
+      ended = true;
+      isGameInProgress = false;
+      const total = ok + wrong;
+      const acc = total > 0 ? ok / total : 0;
+      const rawBase = ok === 0 ? 6 : Math.min(99, ratio01(ok / cfg.target) * 74 + acc * 24);
+      const finalScore = finalizeTagScore(tagKey, rawBase, ok, Math.max(1, total));
+      settleTagGame({
+        tagKey, levelIdx: lvl, score: finalScore,
+        metricText: `答对 ${ok} 题 (${Math.round(acc * 100)}%)`,
+        numericVal: ok, smallerBetter: false, unitText: '题',
+        ruleText: '颜色字大作战：限时高对比四原色 Stroop 抑制冲分，答错扣 1.5 秒',
+        extraBadges: [`答对 ${ok}题`, `答错 ${wrong}次`, `正确率 ${Math.round(acc * 100)}%`],
+        rawRecord: { ok, wrong, acc }
+      });
+    }
+  }, 80);
 }

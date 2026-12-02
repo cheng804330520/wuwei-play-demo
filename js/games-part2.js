@@ -779,20 +779,39 @@ function runCardMatch(stage, levelIdx) {
           currentProgressPct = Math.round((matched / cfg.pairs) * 100);
           if (matched >= cfg.pairs) {
             playing = false;
-            isGameInProgress = false;
             const sec = (GameClock.now() - startAt) / 1000;
-            const extra = Math.max(0, flips - cfg.pairs);
-            const eff = ratio01(1 - extra / (cfg.pairs * 1.6));
-            const spd = ratio01((cfg.softSec * 1.2 - sec) / (cfg.softSec * 0.8));
+            // V5-04：L1 单局连续 3 副牌面递进（第 1/3 -> 2/3 -> 3/3 副），全部清完再统一结算
+            const deckTotal = lvl === 0 ? 3 : 1;
+            const curDeck = (stage._cmDeckIdx || 0) + 1;
+            const accFlips = (stage._cmFlips || 0) + flips;
+            const accWrong = (stage._cmWrong || 0) + wrongFlips;
+            const accSec = (stage._cmSec || 0) + sec;
+            const accPairs = (stage._cmPairs || 0) + cfg.pairs;
+            if (curDeck < deckTotal) {
+              stage._cmDeckIdx = curDeck;
+              stage._cmFlips = accFlips;
+              stage._cmWrong = accWrong;
+              stage._cmSec = accSec;
+              stage._cmPairs = accPairs;
+              SoundEngine.roundClear();
+              showToast(`✓ 第 ${curDeck}/${deckTotal} 副完成，准备下一副！`, 900);
+              addTimeout(() => runCardMatch(stage, curDeck === 2 ? 1 : 0), 650);
+              return;
+            }
+            stage._cmDeckIdx = 0; stage._cmFlips = 0; stage._cmWrong = 0; stage._cmSec = 0; stage._cmPairs = 0;
+            isGameInProgress = false;
+            const extra = Math.max(0, accFlips - accPairs);
+            const eff = ratio01(1 - extra / (accPairs * 1.6));
+            const spd = ratio01((cfg.softSec * deckTotal * 1.2 - accSec) / (cfg.softSec * deckTotal * 0.8));
             const rawBase = 32 + eff * 46 + spd * 22;
-            const finalScore = finalizeTagScore(tagKey, rawBase, cfg.pairs, flips);
+            const finalScore = finalizeTagScore(tagKey, rawBase, accPairs, accFlips);
             settleTagGame({
               tagKey, levelIdx: lvl, score: finalScore,
-              metricText: `${flips}次 · ${sec.toFixed(1)}s`,
-              numericVal: flips, smallerBetter: true, unitText: '次',
-              ruleText: `翻牌配对：翻牌次数越少、用时越短得分越高（理想最少 ${cfg.pairs} 次）`,
-              extraBadges: [`配对 ${cfg.pairs}对`, `翻错 ${wrongFlips}次`, `用时 ${sec.toFixed(1)}s`],
-              rawRecord: { flips, wrongFlips, sec }
+              metricText: `${accFlips}次 · ${accSec.toFixed(1)}s`,
+              numericVal: accFlips, smallerBetter: true, unitText: '次',
+              ruleText: `翻牌配对：翻牌次数越少、用时越短得分越高`,
+              extraBadges: [`配对 ${accPairs}对`, `翻错 ${accWrong}次`, `用时 ${accSec.toFixed(1)}s`],
+              rawRecord: { flips: accFlips, wrongFlips: accWrong, sec: accSec }
             });
           }
         } else {
@@ -855,7 +874,7 @@ const TujianStore = (() => {
   function load() {
     if (cards) return Promise.resolve(cards);
     if (loadingPromise) return loadingPromise;
-    loadingPromise = fetch('tujian/cards.json?v=74')
+    loadingPromise = fetch('tujian/cards.json?v=75')
       .then(r => r.json())
       .then(data => {
         cards = (data.cards || []).map(c => ({
@@ -1477,7 +1496,7 @@ function runRuleShift(stage, levelIdx) {
   isGameInProgress = true;
 
   stage.innerHTML = `
-    <div class="rule-banner" id="rsMsg">${cfg.explicitFirst ? '🛸 外星飞船初始暗号：当前按【颜色】配对（连对后会悄悄切换暗号）' : '🛸 第1轮起：先按【颜色】对暗号，之后外星飞船会悄悄换维度'}</div>
+    <div class="rule-banner force-show-banner" id="rsMsg">${cfg.explicitFirst ? '🛸 当前规则：按【颜色】配对（连对后会切换规则）' : '🛸 初始按【颜色】配对，之后规则会悄悄变化'}</div>
     <div class="hud-bar">
       <div class="hud-target">波次 <span class="hud-badge" id="rsIdx">1/${cfg.total}</span></div>
       <div style="font-size:13px;font-weight:900;color:#0F172A" id="rsShiftTxt">暗号切换 0 次</div>
@@ -1559,13 +1578,10 @@ function runRuleShift(stage, levelIdx) {
             document.getElementById('rsShiftTxt').textContent = `规则切换 ${shifts} 次`;
             if (!cfg.blindShift) {
               SoundEngine.swap();
-              // FIX-09：L1-L3 明确弹出切换横幅并给 0.9s 视觉缓冲，L4+ 暗切且首探不扣连击
+              // V5-03：仅在主白卡内部 #rsMsg 流式横幅提示，绝不弹顶部 toast 压住主标题
               if (lvl <= 2) {
                 const shiftToast = `⚡ 切换规则：现改为按【${DIM_CN[curRule]}】配对！`;
                 msgEl.textContent = shiftToast;
-                const ruleMainEl = document.getElementById('playRuleMain');
-                if (ruleMainEl) ruleMainEl.textContent = shiftToast;
-                showToast(shiftToast, 1100);
                 addTimeout(nextTrial, 900);
                 return;
               } else {
@@ -1886,10 +1902,10 @@ function runCard24(stage, levelIdx) {
     renderBoard();
   };
 
-  // V4-01：有理数精确 DFS 求解器，保证「提示一步」100% 给出必达 24 的真实第一步，绝无死路！
-  const solveFirstStepFor24 = (fracs, allowNeg) => {
-    const ops = ['+', '-', '×', '÷'];
-    const dfs = (arr) => {
+  // V4-01 & V5-06：有理数精确 DFS 求解器（L1-L3 优先返回整数结果步，绝无死路！）
+  const solveFirstStepFor24 = (fracs, allowNeg, preferInt = true) => {
+    const ops = ['×', '+', '-', '÷'];
+    const dfs = (arr, intOnly) => {
       if (arr.length === 1) return arr[0].num === 24 && arr[0].den === 1 ? [] : null;
       for (let i = 0; i < arr.length; i++) {
         for (let j = 0; j < arr.length; j++) {
@@ -1900,14 +1916,15 @@ function runCard24(stage, levelIdx) {
             const r = calcFrac(arr[i], arr[j], op);
             if (!r) continue;
             if (!allowNeg && r.num < 0) continue;
-            const sub = dfs([...rest, r]);
+            if (intOnly && r.den !== 1) continue;
+            const sub = dfs([...rest, r], intOnly);
             if (sub !== null) return [[arr[i], op, arr[j]], ...sub];
           }
         }
       }
       return null;
     };
-    const path = dfs(fracs);
+    const path = (preferInt ? dfs(fracs, true) : null) || dfs(fracs, false);
     return path && path.length > 0 ? path[0] : null;
   };
 

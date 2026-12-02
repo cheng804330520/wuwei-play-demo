@@ -729,8 +729,8 @@ const SCORE_CONFIG = {
   // 各标签难度系数（计入标签自身换算分，封顶100；汇总到维度时只取均值不再二次相乘）
   tagCoefficients: {
     'bubble_pop:main': 1.00,
-    'disc_tap:classic': 1.00,
     'disc_tap:hold_back': 1.05,
+    'color_stroop:main': 1.08,
     'binary_judge:math': 1.00,
     'binary_judge:compare': 1.00,
     'binary_judge:stroop': 1.08,
@@ -831,27 +831,34 @@ const FRAMEWORKS = [
       }
     ]
   },
+  // V5-07：下线《抓拍流星》，《躲炸弹》归属抑制力；新增《颜色字大作战》归属抑制力
   {
-    id: 'disc_tap', name: '圆盘点按', icon: '📸', homeDim: 'speed',
-    desc: '抓拍极光流星 · 抢空投礼盒躲红炸弹',
+    id: 'disc_tap', name: '躲炸弹', icon: '💣', homeDim: 'inhibition',
+    desc: '抢绿空投礼盒 · 出现红炸弹立刻收手',
     tags: [
       {
-        tagId: 'classic', name: '抓拍流星', shortTitle: '流星抓拍', dim: 'speed', metricUnit: 'ms', smallerBetter: true, evalLevel: 2,
-        goalText: '圆盘变绿闪现，马上点它！',
-        ruleMainHtml: '圆盘变绿闪现，马上点它！',
-        ruleSubText: '抓拍越快分越高，别提前按',
-        gestureText: '👆 等圆盘变绿瞬间点击',
-        demoDesc: '变绿前提前按算抢跑重拍，取多轮中位数',
-        levels: ['L1 观星5拍', 'L2 观星6拍', 'L3 星云6拍', 'L4 双星7拍', 'L5 抗扰8拍', 'L6 极光10拍']
-      },
-      {
-        tagId: 'hold_back', name: '躲炸弹', shortTitle: '躲炸弹', dim: 'inhibition', metricUnit: 'pass', smallerBetter: false, evalLevel: 2,
+        tagId: 'hold_back', name: '躲炸弹', shortTitle: '躲炸弹', singleFramework: true, dim: 'inhibition', metricUnit: 'pass', smallerBetter: false, evalLevel: 2,
         goalText: '出绿空投秒抢，出红炸弹别碰！',
         ruleMainHtml: '出绿空投秒抢，出红炸弹别碰！',
         ruleSubText: '忍住红炸弹加分，绿盒快点',
         gestureText: '👆 绿礼盒点，红炸弹收手',
         demoDesc: '八成绿礼盒、两成红炸弹，稳住不误碰',
         levels: ['L1 18波慢投', 'L2 20波标准', 'L3 24波急刹', 'L4 26波诱饵', 'L5 28波快切', 'L6 32波大师']
+      }
+    ]
+  },
+  {
+    id: 'color_stroop', name: '颜色字大作战', icon: '🎨', homeDim: 'inhibition',
+    desc: '高对比四原色 Stroop 升级版 · 抗阅读惯性干扰',
+    tags: [
+      {
+        tagId: 'main', name: '颜色字', shortTitle: '颜色字', singleFramework: true, dim: 'inhibition', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        goalText: '按指令选【字的颜色】或【字的含义】！',
+        ruleMainHtml: '按指令选【字的颜色】，别被字义带偏！',
+        ruleSubText: '答对加分升连击，答错扣 1.5 秒',
+        gestureText: '👆 看清顶部指令，点下方对应颜色',
+        demoDesc: '红蓝绿黄高对比四原色，L4+解锁双指令切换',
+        levels: ['L1 35秒3选1', 'L2 40秒4选1', 'L3 40秒乱序', 'L4 45秒双令', 'L5 45秒随机', 'L6 45秒大师']
       }
     ]
   },
@@ -1184,13 +1191,13 @@ function getTodayKey(ts = Date.now()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-// 首次测评与重新测评统一固定黄金 5 款代表作（全员 L3 标准档 levelIdx = 2）
+// V5-08：首局安排最直观 1 秒懂规则的《找不同·表情》，10秒内完成首次爽快得分
 const FIXED_EVAL_LINEUP = [
-  { dim: 'speed',       tagKey: 'quick_sort:main',  levelIdx: 2 }, // 处理速度：快手分拣 L3
-  { dim: 'attention',   tagKey: 'find_diff:emoji',  levelIdx: 2 }, // 注意力：找不同·表情 L3
-  { dim: 'inhibition',  tagKey: 'reverse_cmd:main', levelIdx: 2 }, // 抑制：反向口令 L3
-  { dim: 'memory',      tagKey: 'tujian_quiz:main', levelIdx: 2 }, // 工作记忆：图鉴问答 L3
-  { dim: 'flexibility', tagKey: 'seq_grid:schulte', levelIdx: 2 }  // 灵活性：舒尔特 L3
+  { dim: 'attention',   tagKey: 'find_diff:emoji',  levelIdx: 2 }, // 第1局 注意力：找不同·表情 L3
+  { dim: 'speed',       tagKey: 'quick_sort:main',  levelIdx: 2 }, // 第2局 反应力：快手分拣 L3
+  { dim: 'inhibition',  tagKey: 'reverse_cmd:main', levelIdx: 2 }, // 第3局 抑制力：反向口令 L3
+  { dim: 'memory',      tagKey: 'tujian_quiz:main', levelIdx: 2 }, // 第4局 记忆力：图鉴问答 L3
+  { dim: 'flexibility', tagKey: 'seq_grid:schulte', levelIdx: 2 }  // 第5局 灵活性：舒尔特 L3
 ];
 
 function buildFixedEvalPlan() {

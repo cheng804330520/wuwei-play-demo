@@ -282,14 +282,23 @@ function renderHome() {
       <button class="btn-cta-main" id="btnHomeMainEval" onclick="startOrResumeEval(false)">继续测评（已完成 ${doneInPlan}/5）→</button>
     `;
   } else if (snap.litCount === 0) {
-    // 第 4 节逐字标准文案
+    // V5-08：新客首页 3 秒看懂“点哪、玩什么、得什么”
+    const showGuideBubble = !localStorage.getItem('seen_home_guide');
     evalCard.className = 'hero-purple-card';
     evalCard.innerHTML = `
-      <div class="hero-kicker">五维能力测评</div>
-      <h1 class="hero-main-heading">测测你的大脑<br/>哪项最强？</h1>
-      <div class="hero-sub-copy">5 局小游戏 · 约 2 分半，测完告诉你哪项强、哪项弱。</div>
-      <button class="btn-cta-main" id="btnHomeMainEval" onclick="startOrResumeEval(true)">开始测评 →</button>
+      <div class="hero-kicker">五维脑力首测</div>
+      <h1 class="hero-main-heading">测测你的大脑强项</h1>
+      <div class="hero-steps-strip">
+        <span>① 玩5局小游戏</span><span>→</span><span>② 生成五维图</span><span>→</span><span>③ 练短板集图鉴</span>
+      </div>
+      ${showGuideBubble ? `<div class="hero-guide-bubble" id="homeGuideBubble">👆 点这里，30 秒测出你的第一项脑力！</div>` : ''}
+      <button class="btn-cta-main cta-breathe" id="btnHomeMainEval" onclick="dismissHomeGuide();startOrResumeEval(true)">立即开始第 1 关（仅 30 秒）→</button>
+      <div class="hero-safe-note">每局约 30 秒 · 随时退出自动存档</div>
     `;
+    if (showGuideBubble) {
+      const onceDismiss = () => { dismissHomeGuide(); document.removeEventListener('pointerdown', onceDismiss, true); };
+      window.setTimeout(() => document.addEventListener('pointerdown', onceDismiss, true), 120);
+    }
   } else {
     // 已测变体：紫卡压成横卡（高约 116-120px），左「最近总分 XX」，右次级按钮「再测一次」
     evalCard.className = 'hero-purple-card compact-measured';
@@ -352,9 +361,18 @@ function renderHome() {
     renderClayRadarSvg('homeRadarSvgMount', snap, { compact: true });
   }
 
-  // 4) 图鉴画册收集进度
+  // 4) 图鉴画册收集进度 + V5-08 新客态次级入口降噪
   const colProg = document.getElementById('homeColProgress');
   if (colProg) colProg.textContent = `已收集 ${save.tujianCollection.length} / 100`;
+  document.querySelectorAll('#screenHome .entry-big-card').forEach(card => {
+    card.classList.toggle('is-newbie-dim', snap.litCount === 0);
+  });
+}
+
+function dismissHomeGuide() {
+  localStorage.setItem('seen_home_guide', '1');
+  const b = document.getElementById('homeGuideBubble');
+  if (b) b.remove();
 }
 
 // =====================================================================
@@ -659,6 +677,7 @@ function launchTagGame(tagKey, levelIdx = 0, explicitSeed = null) {
   const [fwId, tId] = meta.tagKey.split(':');
   if (fwId === 'bubble_pop') runBubblePop(stage, currentLevelIdx);
   else if (fwId === 'disc_tap') runDiscTap(stage, tId, currentLevelIdx);
+  else if (fwId === 'color_stroop') runColorStroop(stage, currentLevelIdx);
   else if (fwId === 'binary_judge') runBinaryJudge(stage, tId, currentLevelIdx);
   else if (fwId === 'quick_sort') runQuickSort(stage, currentLevelIdx);
   else if (fwId === 'find_diff') runFindDiff(stage, tId, currentLevelIdx);
