@@ -76,10 +76,13 @@
          页面 2：游戏内（第 5 节：三段顶栏 -> 测评分段条 -> 规则主副行 -> 白色粘土游戏盘 -> 状态条 -> 暂停键）
          ================================================================ -->
     <section id="screenPlay" class="screen">
-      <!-- 游戏顶栏（不与全局顶栏叠加） -->
+      <!-- 游戏顶栏（V6-01：增加右侧 ? 帮助按钮随时复看玩法说明） -->
       <div class="ig-top-bar">
         <button class="ig-exit-pill" id="btnExitPlay" onclick="requestExitPlay()">‹ 退出</button>
-        <div class="ig-title-pill" id="playTitlePill">气泡快戳 · 反应力</div>
+        <div style="display:inline-flex;align-items:center;gap:6px;min-width:0">
+          <div class="ig-title-pill" id="playTitlePill">气泡快戳 · 反应力</div>
+          <button class="ig-exit-pill" style="min-width:36px;min-height:36px;padding:0;font-size:14px" onclick="GuideSystem.open(currentTagKey)" aria-label="玩法说明" title="玩法说明">?</button>
+        </div>
         <div class="ig-timer-pill" id="playTimerPill">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
             <circle cx="12" cy="13" r="8"></circle>
@@ -102,10 +105,17 @@
         <div class="ig-rule-sub" id="playRuleSub">戳错不扣分，连击重新数</div>
       </div>
 
-      <!-- 白色粘土游戏盘（V4-03：首局引导条作为顶部独立流式占位条，绝不遮挡任何状态栏） -->
+      <!-- 白色粘土游戏盘（V6-01：彻底移除会消失的顶部提示条，局内 100% 锁死零偏移；首局弹出居中轻引导确认卡） -->
       <div class="play-board-shell" id="playBoardShell">
-        <div class="first-play-gesture" id="firstPlayGesture" style="display:none"></div>
         <div class="play-stage-mount" id="playStage"></div>
+
+        <!-- 局前轻引导确认卡（仅首局或点击顶栏 ? 时叠加在棋盘正中，确认后淡出且棋盘纹丝不动） -->
+        <div class="board-pause-mask" id="boardPreGuideMask" style="z-index:26">
+          <div style="font-size:18px;font-weight:900;color:var(--ink)" id="preGuideTitle">玩法说明</div>
+          <div style="font-size:14px;font-weight:800;color:var(--ink-2);line-height:1.45;text-align:center;max-width:260px" id="preGuideDesc"></div>
+          <div style="font-size:12.5px;font-weight:700;color:var(--muted);background:var(--lavender);padding:6px 12px;border-radius:999px" id="preGuideTip"></div>
+          <button class="btn-cta-main" style="margin-top:4px" onclick="GuideSystem.confirmStart()">我知道了，开始挑战 →</button>
+        </div>
 
         <!-- 恢复暂停 0.8 秒防误触缓冲层（第 8 节） -->
         <div class="board-resume-guard" id="boardResumeGuard">
@@ -294,9 +304,10 @@
       <h3 style="margin:0;font-size:17px;font-weight:900;color:var(--ink)">五维脑力报告卡</h3>
       <canvas id="shareCardCanvas" style="display:none"></canvas>
       <img id="shareCardImg" alt="报告分享卡" style="width:272px;margin:0 auto;border-radius:20px;box-shadow:var(--clay-card)" />
-      <div class="disclaimer">移动端长按保存 · PC端可点下方按钮下载</div>
-      <button class="btn-cta-main" onclick="downloadShareCardPng()">保存 / 下载报告海报</button>
-      <button class="btn-secondary-clay" onclick="closeModal('modalShareCard')">关闭</button>
+      <div class="disclaimer">带体验码与战绩对比金句 · 发给好友测同题 PK</div>
+      <button class="btn-cta-main" onclick="shareToWechatOrCopy()">发给微信好友（复制口令 + 保存海报）</button>
+      <button class="btn-secondary-clay" onclick="downloadShareCardPng()">仅保存 / 下载报告海报</button>
+      <button class="text-link-action" onclick="closeModal('modalShareCard')">关闭</button>
     </div>
   </div>
 

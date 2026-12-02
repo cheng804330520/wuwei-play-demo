@@ -874,7 +874,7 @@ const TujianStore = (() => {
   function load() {
     if (cards) return Promise.resolve(cards);
     if (loadingPromise) return loadingPromise;
-    loadingPromise = fetch('tujian/cards.json?v=75')
+    loadingPromise = fetch('tujian/cards.json?v=76')
       .then(r => r.json())
       .then(data => {
         cards = (data.cards || []).map(c => ({

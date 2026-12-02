@@ -1,68 +1,58 @@
 // =====================================================================
-// V7.4 · 全站公共首操冻时与流式引导条（V4-03 + V4-04）
-// - 引导条位于主白卡顶部独立流式占位，绝不压住状态栏或棋盘
-// - 进局默认冻结计时，直到玩家首次触碰棋盘即刻解冻并淡出引导条
+// V7.6 · 局前轻引导确认卡（V6-01：彻底删除局内消失式顶部提示条，保证局内零像素偏移）
+// - 每款游戏首次进入时，底层棋盘以最终位置渲染好并冻结计时，正中叠加 Clay 确认卡
+// - 点击「我知道了，开始挑战 →」后淡出确认卡并恢复计时，首下点击 100% 有效命中
+// - 老玩家直接跳过确认卡开局；随时可点顶栏「?」重新唤出复看（自动暂停计时）
 // =====================================================================
 
 const GuideSystem = (() => {
-  let boundBoardEl = null;
-  let onFirstInteract = null;
+  let active = false;
 
   function clearFloatingHint() {
-    if (boundBoardEl && onFirstInteract) {
-      boundBoardEl.removeEventListener('pointerdown', onFirstInteract, true);
-      boundBoardEl = null;
-      onFirstInteract = null;
-    }
-    if (GameClock.hasReason('firstguide')) {
-      GameClock.resume('firstguide');
-    }
-    const el = document.getElementById('firstPlayGesture');
-    if (el) {
-      el.style.display = 'none';
-      el.textContent = '';
+    active = false;
+    const mask = document.getElementById('boardPreGuideMask');
+    if (mask) mask.classList.remove('show');
+    if (GameClock.hasReason('preguide')) {
+      GameClock.resume('preguide');
     }
   }
 
-  function showFirstTimeGesture(tagKey) {
-    clearFloatingHint();
+  function showPreGuide(tagKey, forceShow = false) {
     const meta = TAG_MAP[tagKey];
     if (!meta) return;
+    const rec = ensureTagSave(tagKey);
+    if (!forceShow && rec.guideDone) return;
 
-    const el = document.getElementById('firstPlayGesture');
-    // 纯演示开场类游戏（警察抓小偷/抓地鼠/定位骰子/倒序复述/图鉴问答）自带看图/演示阶段，不阻塞演示
-    const autoDemoFrameworks = new Set(['memory_grid', 'shell_game', 'reverse_span', 'tujian_quiz']);
-    if (autoDemoFrameworks.has(meta.frameworkId)) {
-      if (el) {
-        el.textContent = meta.gestureText || '👆 看清演示后在盘面作答';
-        el.style.display = 'inline-flex';
-      }
-      return;
-    }
+    const mask = document.getElementById('boardPreGuideMask');
+    if (!mask) return;
+    const fw = FW_MAP[meta.frameworkId];
+    const titleEl = document.getElementById('preGuideTitle');
+    const descEl = document.getElementById('preGuideDesc');
+    const tipEl = document.getElementById('preGuideTip');
+    if (titleEl) titleEl.textContent = `${fw ? fw.icon + ' ' : ''}${meta.shortTitle || meta.name}`;
+    if (descEl) descEl.textContent = meta.goalText || '看清规则直接作答！';
+    if (tipEl) tipEl.textContent = meta.gestureText || '👆 直接点击盘面作答';
 
-    // V4-04：全站交互类玩法进局默认冻结计时，首次有效点击棋盘瞬间解除并开始走表
-    if (el) {
-      el.textContent = `${meta.gestureText || '👆 点击盘面开始'} · 首次点击开始计时`;
-      el.style.display = 'inline-flex';
+    active = true;
+    GameClock.pause('preguide');
+    mask.classList.add('show');
+  }
+
+  function confirmStart() {
+    SoundEngine.click();
+    if (typeof currentTagKey === 'string' && TAG_MAP[currentTagKey]) {
+      const rec = ensureTagSave(currentTagKey);
+      rec.guideDone = true;
+      persistSave();
     }
-    GameClock.pause('firstguide');
-    const board = document.getElementById('playBoardShell');
-    if (board) {
-      boundBoardEl = board;
-      onFirstInteract = () => {
-        clearFloatingHint();
-      };
-      board.addEventListener('pointerdown', onFirstInteract, true);
-    }
+    clearFloatingHint();
   }
 
   return {
     clearFloatingHint,
-    showFirstTimeGesture,
-    shouldShowFirstTime() { return false; },
-    open(tagKey, opts = {}) {
-      showFirstTimeGesture(tagKey);
-      if (typeof opts.onFinish === 'function') opts.onFinish();
-    }
+    showFirstTimeGesture: (tagKey) => showPreGuide(tagKey, false),
+    open: (tagKey) => showPreGuide(tagKey, true),
+    confirmStart,
+    isActive: () => active
   };
 })();

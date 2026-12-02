@@ -988,24 +988,46 @@ function renderFullEvalSettleScreen() {
     weakActionEl.style.display = 'none';
   }
 
-  // 主次按钮（BUG-02：带 850ms 防误触冷却锁）
+  // V6-03：5/5 测完态报告页主次按钮重构为强分享裂变 + 短板特训留存闭环
   const mainBtn = document.getElementById('settleMainBtn');
-  mainBtn.textContent = snap.full ? '再测一次' : `继续测完剩余 ${snap.remainCount} 维 →`;
-  mainBtn.onclick = () => { if (!isSettleGuarded()) startOrResumeEval(snap.full); };
-
   const secBtn = document.getElementById('settleSecBtn');
-  secBtn.textContent = '回首页看看';
-  secBtn.onclick = () => {
-    if (isSettleGuarded()) return;
-    SoundEngine.click();
-    sessionCtx = { type: 'free', returnToFramework: false };
-    goHome();
-  };
-
   const thirdLink = document.getElementById('settleThirdLink');
-  thirdLink.style.display = 'inline-block';
-  thirdLink.textContent = '生成五维报告海报';
-  thirdLink.onclick = () => { if (!isSettleGuarded()) openShareCardModal('eval'); };
+
+  if (snap.full) {
+    mainBtn.textContent = '发给好友测同题 PK / 晒出五维战绩 →';
+    mainBtn.onclick = () => { if (!isSettleGuarded()) openShareCardModal('eval'); };
+
+    const recFw = weakestKey ? (FRAMEWORKS.find(fw => fw.homeDim === weakestKey) || FRAMEWORKS[0]) : FRAMEWORKS[0];
+    secBtn.textContent = `开启今日短板特训（练${weakestKey ? DIM_MAP[weakestKey].label : '五维'}）`;
+    secBtn.onclick = () => {
+      if (isSettleGuarded()) return;
+      jumpToRecommendedPractice(recFw.id, weakestKey || 'attention');
+    };
+
+    thirdLink.style.display = 'inline-block';
+    thirdLink.textContent = '再测一次 · 回首页';
+    thirdLink.onclick = () => {
+      if (isSettleGuarded()) return;
+      SoundEngine.click();
+      sessionCtx = { type: 'free', returnToFramework: false };
+      goHome();
+    };
+  } else {
+    mainBtn.textContent = `继续测完剩余 ${snap.remainCount} 维 →`;
+    mainBtn.onclick = () => { if (!isSettleGuarded()) startOrResumeEval(false); };
+
+    secBtn.textContent = '回首页看看';
+    secBtn.onclick = () => {
+      if (isSettleGuarded()) return;
+      SoundEngine.click();
+      sessionCtx = { type: 'free', returnToFramework: false };
+      goHome();
+    };
+
+    thirdLink.style.display = 'inline-block';
+    thirdLink.textContent = '生成五维报告海报';
+    thirdLink.onclick = () => { if (!isSettleGuarded()) openShareCardModal('eval'); };
+  }
 
   showScreen('screenSettle');
 }
@@ -1090,10 +1112,15 @@ function renderSingleGameSettleScreen(info) {
   document.getElementById('settleRadarCard').style.display = 'none';
   document.getElementById('settleDimBarsCard').style.display = 'none';
 
+  const isPassed = info.score >= SCORE_CONFIG.grades.C;
+  const canLevelUp = isPassed && info.levelIdx < 5;
+
   const singleCard = document.getElementById('settleSingleCard');
   singleCard.style.display = 'flex';
   const dimObj = DIM_MAP[info.meta.dim];
-  document.getElementById('settleSingleBestLine').textContent = `本维最佳 ${info.dimBest} · 本次 ${info.score}`;
+  document.getElementById('settleSingleBestLine').textContent = canLevelUp
+    ? `🎉 L${info.levelIdx + 1} 达标通关！已解锁 L${info.levelIdx + 2}`
+    : `本维最佳 ${info.dimBest} · 本次 ${info.score}`;
   document.getElementById('settleSingleSubInfo').textContent = `${info.meta.shortTitle || info.meta.name}（${info.levelLabel} · ${dimObj.label}）· ${info.metricText}`;
 
   const mistakeWrap = document.getElementById('settleMistakeWrap');
@@ -1107,14 +1134,28 @@ function renderSingleGameSettleScreen(info) {
     mistakeWrap.style.display = 'none';
   }
 
+  // V6-04：全站 17 款游戏统一 L1-L5 达标通关后主按钮自动晋升下一档
   const mainBtn = document.getElementById('settleMainBtn');
-  mainBtn.textContent = '再来一局';
-  mainBtn.onclick = () => {
-    if (isSettleGuarded()) return;
-    SoundEngine.click();
-    sessionCtx = { type: 'free', returnToFramework: true };
-    launchTagGame(info.tagKey, info.levelIdx);
-  };
+  if (canLevelUp) {
+    const nextLvl = info.levelIdx + 1;
+    mainBtn.textContent = `挑战下一档：L${nextLvl + 1} →`;
+    mainBtn.onclick = () => {
+      if (isSettleGuarded()) return;
+      SoundEngine.click();
+      ensureTagSave(info.tagKey).selLvl = nextLvl;
+      persistSave();
+      sessionCtx = { type: 'free', returnToFramework: true };
+      launchTagGame(info.tagKey, nextLvl);
+    };
+  } else {
+    mainBtn.textContent = `再来一局（L${info.levelIdx + 1}）`;
+    mainBtn.onclick = () => {
+      if (isSettleGuarded()) return;
+      SoundEngine.click();
+      sessionCtx = { type: 'free', returnToFramework: true };
+      launchTagGame(info.tagKey, info.levelIdx);
+    };
+  }
 
   const secBtn = document.getElementById('settleSecBtn');
   secBtn.textContent = '换个游戏';
@@ -1127,13 +1168,23 @@ function renderSingleGameSettleScreen(info) {
 
   const thirdLink = document.getElementById('settleThirdLink');
   thirdLink.style.display = 'inline-block';
-  thirdLink.textContent = '回首页';
-  thirdLink.onclick = () => {
-    if (isSettleGuarded()) return;
-    SoundEngine.click();
-    sessionCtx = { type: 'free', returnToFramework: false };
-    goHome();
-  };
+  if (canLevelUp) {
+    thirdLink.textContent = `重玩当前 L${info.levelIdx + 1}`;
+    thirdLink.onclick = () => {
+      if (isSettleGuarded()) return;
+      SoundEngine.click();
+      sessionCtx = { type: 'free', returnToFramework: true };
+      launchTagGame(info.tagKey, info.levelIdx);
+    };
+  } else {
+    thirdLink.textContent = '回首页';
+    thirdLink.onclick = () => {
+      if (isSettleGuarded()) return;
+      SoundEngine.click();
+      sessionCtx = { type: 'free', returnToFramework: false };
+      goHome();
+    };
+  }
 
   showScreen('screenSettle');
 }
@@ -1303,21 +1354,57 @@ function openShareCardModal() {
     ctx.fillText(`${d.label} ${info.lit ? info.score : '未测'}`, lx, ly + 4);
   });
 
-  drawRoundedRect(ctx, 24, 348, W - 48, 36, 14);
+  // V6-03：海报底部新增体验码占位区 + 强社交对比金句
+  const bestDimObj = DIMS.filter(d => snap.dims[d.key]?.lit).sort((a, b) => snap.dims[b.key].score - snap.dims[a.key].score)[0] || DIMS[0];
+  drawRoundedRect(ctx, 24, 344, W - 48, 56, 14);
   ctx.fillStyle = '#EDE9FE';
   ctx.fill();
+  ctx.textAlign = 'left';
   ctx.fillStyle = '#3B1470';
-  ctx.font = `800 11.5px ${FONT}`;
-  ctx.fillText(`图鉴画册已收集 ${save.tujianCollection.length}/100 · 累计训练 ${save.totalGames || 0} 局`, W / 2, 370);
+  ctx.font = `900 11.5px ${FONT}`;
+  ctx.fillText(`我的五维脑力 ${snap.avgScore ?? 0} 分，${bestDimObj.label}最强`, 34, 366);
+  ctx.fillStyle = '#6E6890';
+  ctx.font = `700 10.5px ${FONT}`;
+  ctx.fillText('敢来测同题 PK 比一比吗？', 34, 386);
+  drawRoundedRect(ctx, W - 76, 352, 40, 40, 8);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill();
+  ctx.strokeStyle = '#7C3AED';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#7C3AED';
+  ctx.font = `900 9px ${FONT}`;
+  ctx.fillText('体验码', W - 56, 375);
 
   ctx.fillStyle = '#6E6890';
   ctx.font = `700 10px ${FONT}`;
-  ctx.fillText('适龄 8+ · 娱乐训练结果，不构成医学评估', W / 2, 408);
+  ctx.fillText('适龄 8+ · 娱乐训练结果，不构成医学评估', W / 2, 418);
 
   try {
     document.getElementById('shareCardImg').src = canvas.toDataURL('image/png');
   } catch {}
   openModalWithPause('modalShareCard');
+}
+
+function shareToWechatOrCopy() {
+  SoundEngine.click();
+  const snap = getRadarSnapshot();
+  const bestDimObj = DIMS.filter(d => snap.dims[d.key]?.lit).sort((a, b) => snap.dims[b.key].score - snap.dims[a.key].score)[0] || DIMS[0];
+  const shareUrl = window.location.href.split('?')[0];
+  const shareText = `我的五维脑力测出了 ${snap.avgScore ?? 0} 分，【${bestDimObj.label}】最强！敢来测同题比一比吗？👉 ${shareUrl}`;
+  if (typeof wx !== 'undefined' && wx.shareAppMessage) {
+    wx.shareAppMessage({ title: shareText });
+    return;
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(shareText).then(() => {
+      showToast('已复制好友 PK 分享文案，正在保存海报…');
+      downloadShareCardPng();
+    }).catch(() => downloadShareCardPng());
+  } else {
+    downloadShareCardPng();
+  }
 }
 
 // BUG-07：支持 PC 端一键下载五维报告海报 PNG
