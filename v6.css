@@ -2058,3 +2058,122 @@ body.low-fps-mode .conveyor-top-rail {
   line-height: 1.4;
   z-index: 9999;
 }
+
+
+/* =====================================================================
+ * V7.9：全站 Fever 连击暴走态 + 偏科人设总报告样式
+ * ===================================================================== */
+@keyframes feverGlowPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.72), 0 0 22px rgba(124, 58, 237, 0.45), var(--clay-shadow);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(251, 191, 36, 0.95), 0 0 34px rgba(217, 70, 239, 0.65), var(--clay-shadow);
+  }
+}
+
+@keyframes superFeverPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 4px rgba(251, 191, 36, 0.96), 0 0 28px rgba(236, 72, 153, 0.65), var(--clay-shadow);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(168, 85, 247, 0.96), 0 0 40px rgba(245, 158, 11, 0.82), var(--clay-shadow);
+  }
+}
+
+@keyframes feverFloatUp {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(0.75); }
+  22% { opacity: 1; transform: translate(-50%, -10px) scale(1.12); }
+  100% { opacity: 0; transform: translate(-50%, -44px) scale(0.95); }
+}
+
+@keyframes comboBounce {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.22); }
+  100% { transform: scale(1); }
+}
+
+.play-board-shell.fever-mode {
+  border-color: #F59E0B !important;
+  animation: feverGlowPulse 1.15s ease-in-out infinite;
+}
+
+.play-board-shell.super-fever-mode {
+  border-color: #D946EF !important;
+  animation: superFeverPulse 0.85s ease-in-out infinite;
+}
+
+.ig-combo-text.is-fever {
+  color: #D97706 !important;
+  font-weight: 900;
+}
+
+.ig-combo-text.high-combo {
+  color: #C026D3 !important;
+  font-weight: 900;
+}
+
+.ig-combo-text.combo-pop {
+  animation: comboBounce 0.24s ease-out;
+}
+
+.fever-float-pop {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  z-index: 22;
+  pointer-events: none;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 900;
+  color: #FFFFFF;
+  background: linear-gradient(135deg, #F59E0B 0%, #D946EF 100%);
+  box-shadow: 0 6px 16px rgba(217, 70, 239, 0.35);
+  animation: feverFloatUp 0.6s ease-out forwards;
+}
+
+.fever-float-pop.is-super {
+  font-size: 18px;
+  background: linear-gradient(135deg, #EC4899 0%, #7C3AED 100%);
+}
+
+.settle-persona-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 2px;
+}
+
+.settle-persona-title {
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--ink);
+  letter-spacing: 0.2px;
+}
+
+.settle-tier-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #3B1470;
+  background: #FDE68A;
+}
+
+.settle-skew-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 4px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #BE185D;
+  background: #FCE7F3;
+}

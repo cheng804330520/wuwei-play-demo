@@ -931,12 +931,27 @@ function renderFullEvalSettleScreen() {
 
   document.getElementById('settleEvalSegWrap').classList.remove('show');
   document.getElementById('settleBigScore').textContent = String(snap.avgScore);
-  document.getElementById('settleConclusion').textContent = buildEvalConclusionSentence(snap.map, save.totalGames || 0);
+
+  const bundle = getReportPersonaBundle(snap.map, snap.avgScore);
+  const pRow = document.getElementById('settlePersonaRow');
+  const pTitle = document.getElementById('settlePersonaTitle');
+  const pBadge = document.getElementById('settleTierBadge');
+  const skewPill = document.getElementById('settleSkewPill');
+  if (pRow && pTitle && pBadge) {
+    pRow.style.display = 'inline-flex';
+    pTitle.textContent = bundle.title;
+    pBadge.textContent = bundle.badge;
+  }
+  document.getElementById('settleConclusion').textContent = `${bundle.roast} · ${bundle.comment}`;
 
   // 五维雷达卡
   const radarCard = document.getElementById('settleRadarCard');
   radarCard.style.display = 'flex';
   renderClayRadarSvg('settleRadarMount', snap, { compact: false });
+  if (skewPill) {
+    skewPill.style.display = 'inline-flex';
+    skewPill.textContent = bundle.skewTag;
+  }
 
   // 五维分数条 + 单一最弱项浅品红底高亮（优化 10 & P0）
   const barsCard = document.getElementById('settleDimBarsCard');
@@ -1064,6 +1079,10 @@ function renderEvalInterStepScreen(nextIdx) {
     false
   );
 
+  const pRow = document.getElementById('settlePersonaRow');
+  if (pRow) pRow.style.display = 'none';
+  const skewPill = document.getElementById('settleSkewPill');
+  if (skewPill) skewPill.style.display = 'none';
   document.getElementById('settleBigScore').textContent = String(curInfo.score);
   // BUG-05：测评局间文案与按钮严格匹配，绝不出现“再来一局”矛盾文案
   const evalStepComment = curInfo.score >= 85
@@ -1105,6 +1124,10 @@ function renderEvalInterStepScreen(nextIdx) {
 
 // 变体 3：自由选关单局结算（第 6 节 & P2：本局得分 + 短评 + 本维最佳 vs 本次；主按钮「再来一局」，次按钮「换个游戏」，第三文字链「回首页」）
 function renderSingleGameSettleScreen(info) {
+  const pRow = document.getElementById('settlePersonaRow');
+  if (pRow) pRow.style.display = 'none';
+  const skewPill = document.getElementById('settleSkewPill');
+  if (skewPill) skewPill.style.display = 'none';
   document.getElementById('settleEvalSegWrap').classList.remove('show');
   document.getElementById('settleBigScore').textContent = String(info.score);
   document.getElementById('settleConclusion').textContent = getSingleGameShortComment(info.score, info.isNewRecord);
@@ -1273,8 +1296,9 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
 function openShareCardModal() {
   SoundEngine.click();
   const snap = getRadarSnapshot();
+  const bundle = getReportPersonaBundle(snap.map, snap.avgScore ?? 0);
   const canvas = document.getElementById('shareCardCanvas');
-  const dpr = 3, W = 330, H = 446;
+  const dpr = 3, W = 330, H = 468;
   canvas.width = W * dpr;
   canvas.height = H * dpr;
   const ctx = canvas.getContext('2d');
@@ -1289,26 +1313,46 @@ function openShareCardModal() {
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
 
-  // 顶部主紫大卡
-  drawRoundedRect(ctx, 24, 24, W - 48, 92, 20);
-  ctx.fillStyle = '#7C3AED';
+  // V7.9 顶部主紫大卡：超大号反差人设称号 + 右上角总分与8档徽章 + 毒舌/逗比点评
+  drawRoundedRect(ctx, 22, 22, W - 44, 102, 20);
+  const topGrad = ctx.createLinearGradient(22, 22, W - 22, 124);
+  topGrad.addColorStop(0, '#7C3AED');
+  topGrad.addColorStop(1, '#5B21B6');
+  ctx.fillStyle = topGrad;
   ctx.fill();
 
+  // 左上角副标
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#DDD6FE';
+  ctx.font = `800 10px ${FONT}`;
+  ctx.fillText('五维脑力 · 偏科人设报告', 34, 42);
+
+  // 右上角总分 + 8档徽章胶囊
+  const badgeText = `${bundle.avg}分 · ${bundle.badge}`;
+  ctx.font = `900 10.5px ${FONT}`;
+  const bW = Math.min(138, ctx.measureText(badgeText).width + 18);
+  drawRoundedRect(ctx, W - 34 - bW, 29, bW, 21, 10.5);
+  ctx.fillStyle = '#FBBF24';
+  ctx.fill();
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#EDE9FE';
-  ctx.font = `800 11px ${FONT}`;
-  ctx.fillText('五维脑力训练 · 能力测评报告', W / 2, 46);
+  ctx.fillStyle = '#3B1470';
+  ctx.fillText(badgeText, W - 34 - bW / 2, 43);
 
+  // 中央超大号反差人设称号
+  ctx.textAlign = 'center';
   ctx.fillStyle = '#FFFFFF';
-  ctx.font = `900 32px ${FONT}`;
-  ctx.fillText(`${snap.avgScore ?? 0} 分`, W / 2, 82);
+  const titleFontSz = bundle.title.length >= 10 ? 19 : (bundle.title.length >= 8 ? 22 : 25);
+  ctx.font = `900 ${titleFontSz}px ${FONT}`;
+  ctx.fillText(bundle.title, W / 2, 79);
 
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = `700 11px ${FONT}`;
-  ctx.fillText(buildEvalConclusionSentence(snap.map, 0), W / 2, 103);
+  // 人设毒舌/逗比金句
+  ctx.fillStyle = '#F5F3FF';
+  ctx.font = `700 10.5px ${FONT}`;
+  const roastTxt = bundle.roast.length > 26 ? bundle.roast.slice(0, 25) + '…' : bundle.roast;
+  ctx.fillText(roastTxt, W / 2, 105);
 
   // 中部五维雷达图（严格同序同色）
-  const cx = W / 2, cy = 232, R = 70;
+  const cx = W / 2, cy = 226, R = 65;
   const angles = DIMS.map((_, i) => -Math.PI / 2 + (i * 2 * Math.PI) / 5);
   const pt = (ratio, i) => [cx + Math.cos(angles[i]) * R * ratio, cy + Math.sin(angles[i]) * R * ratio];
 
@@ -1338,35 +1382,51 @@ function openShareCardModal() {
   ctx.lineWidth = 2.4;
   ctx.stroke();
 
-  const offsets = [[0, -86], [92, -26], [62, 86], [-62, 86], [-92, -26]];
+  const offsets = [[0, -80], [88, -24], [58, 80], [-58, 80], [-88, -24]];
   DIMS.forEach((d, i) => {
     const info = snap.dims[d.key];
     if (info.lit) {
       const [ux, uy] = pt(Math.max(0.12, info.score / 100), i);
       ctx.beginPath();
-      ctx.arc(ux, uy, 4.5, 0, Math.PI * 2);
+      ctx.arc(ux, uy, 4.3, 0, Math.PI * 2);
       ctx.fillStyle = '#7C3AED';
       ctx.fill();
     }
     const lx = cx + offsets[i][0], ly = cy + offsets[i][1];
     ctx.fillStyle = '#4A148C';
-    ctx.font = `800 11.5px ${FONT}`;
+    ctx.font = `800 11px ${FONT}`;
     ctx.fillText(`${d.label} ${info.lit ? info.score : '未测'}`, lx, ly + 4);
   });
 
-  // V6-03：海报底部新增体验码占位区 + 强社交对比金句
-  const bestDimObj = DIMS.filter(d => snap.dims[d.key]?.lit).sort((a, b) => snap.dims[b.key].score - snap.dims[a.key].score)[0] || DIMS[0];
-  drawRoundedRect(ctx, 24, 344, W - 48, 56, 14);
+  // 雷达图下方：偏科指数胶囊 + 8档防撞车随机评语
+  ctx.font = `900 10.5px ${FONT}`;
+  const skewW = Math.max(96, ctx.measureText(bundle.skewTag).width + 20);
+  drawRoundedRect(ctx, W / 2 - skewW / 2, 324, skewW, 20, 10);
+  ctx.fillStyle = bundle.isBalanced ? '#E0F2FE' : '#FCE7F3';
+  ctx.fill();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = bundle.isBalanced ? '#0369A1' : '#BE185D';
+  ctx.fillText(bundle.skewTag, W / 2, 338);
+
+  ctx.fillStyle = '#5B527A';
+  ctx.font = `700 10px ${FONT}`;
+  const cmtTxt = bundle.comment.length > 26 ? bundle.comment.slice(0, 25) + '…' : bundle.comment;
+  ctx.fillText(`“${cmtTxt}”`, W / 2, 358);
+
+  // V7.9 底部体验码占位区 + 人设专属 PK 挑衅金句
+  drawRoundedRect(ctx, 22, 370, W - 44, 56, 14);
   ctx.fillStyle = '#EDE9FE';
   ctx.fill();
   ctx.textAlign = 'left';
   ctx.fillStyle = '#3B1470';
-  ctx.font = `900 11.5px ${FONT}`;
-  ctx.fillText(`我的五维脑力 ${snap.avgScore ?? 0} 分，${bestDimObj.label}最强`, 34, 366);
+  ctx.font = `900 11px ${FONT}`;
+  const pkHook1 = bundle.pkHook.length > 18 ? bundle.pkHook.slice(0, 18) : bundle.pkHook;
+  const pkHook2 = bundle.pkHook.length > 18 ? bundle.pkHook.slice(18, 36) : '扫码同题 PK，看看你是哪种偏科人设';
+  ctx.fillText(pkHook1, 32, 392);
   ctx.fillStyle = '#6E6890';
-  ctx.font = `700 10.5px ${FONT}`;
-  ctx.fillText('敢来测同题 PK 比一比吗？', 34, 386);
-  drawRoundedRect(ctx, W - 76, 352, 40, 40, 8);
+  ctx.font = `700 10px ${FONT}`;
+  ctx.fillText(pkHook2, 32, 412);
+  drawRoundedRect(ctx, W - 74, 378, 40, 40, 8);
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
   ctx.strokeStyle = '#7C3AED';
@@ -1375,11 +1435,11 @@ function openShareCardModal() {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#7C3AED';
   ctx.font = `900 9px ${FONT}`;
-  ctx.fillText('体验码', W - 56, 375);
+  ctx.fillText('体验码', W - 54, 401);
 
   ctx.fillStyle = '#6E6890';
-  ctx.font = `700 10px ${FONT}`;
-  ctx.fillText('适龄 8+ · 娱乐训练结果，不构成医学评估', W / 2, 418);
+  ctx.font = `700 9.5px ${FONT}`;
+  ctx.fillText('适龄 8+ · 娱乐训练结果，不构成医学评估', W / 2, 444);
 
   try {
     document.getElementById('shareCardImg').src = canvas.toDataURL('image/png');
@@ -1390,9 +1450,9 @@ function openShareCardModal() {
 function shareToWechatOrCopy() {
   SoundEngine.click();
   const snap = getRadarSnapshot();
-  const bestDimObj = DIMS.filter(d => snap.dims[d.key]?.lit).sort((a, b) => snap.dims[b.key].score - snap.dims[a.key].score)[0] || DIMS[0];
+  const bundle = getReportPersonaBundle(snap.map, snap.avgScore ?? 0);
   const shareUrl = window.location.href.split('?')[0];
-  const shareText = `我的五维脑力测出了 ${snap.avgScore ?? 0} 分，【${bestDimObj.label}】最强！敢来测同题比一比吗？👉 ${shareUrl}`;
+  const shareText = `我的五维脑力人设是【${bundle.title}】（${bundle.avg}分·${bundle.badge}，${bundle.skewTag}）！${bundle.pkHook} 👉 ${shareUrl}`;
   if (typeof wx !== 'undefined' && wx.shareAppMessage) {
     wx.shareAppMessage({ title: shareText });
     return;

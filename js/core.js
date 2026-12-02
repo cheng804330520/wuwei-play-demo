@@ -482,18 +482,21 @@ const SoundEngine = (() => {
       const f = notes[Math.max(0, Math.min(2, idx))];
       playInstrument({ freq: f, dur: 0.34, db: 1.5, atTime: c.currentTime, timbre: 'celesta', tag: 'star' });
     },
-    // 五声音阶连击递进
+    // V7.9：大调音阶连击逐级升调（Do→Re→Mi→Fa→Sol→La→Si→High Do）+ Fever 暴走泛音
     ok(streak = 1) {
-      vibrate(11);
+      vibrate(streak >= 5 ? 14 : 11);
       if (!sfxEnabled) return;
       const c = ensureCtx(); if (!c) return;
-      const idx = Math.min(PENTATONIC.length - 1, Math.max(0, streak - 1));
-      const base = PENTATONIC[idx];
-      playInstrument({ freq: base, dur: 0.16, db: 0.8, atTime: c.currentTime, timbre: 'xylo', tag: 'ok' });
-      if (streak >= 3) {
-        playInstrument({ freq: base * 1.5, dur: 0.18, db: -4.5, atTime: c.currentTime + 0.035, timbre: 'celesta', tag: 'ok' });
+      const idx = Math.min(XYLO_MAJOR.length - 1, Math.max(0, streak - 1));
+      const base = XYLO_MAJOR[idx];
+      const boostDb = streak >= 10 ? 1.8 : (streak >= 5 ? 1.3 : 0.8);
+      playInstrument({ freq: base, dur: 0.16, db: boostDb, atTime: c.currentTime, timbre: 'xylo', tag: 'ok' });
+      if (streak >= 5) {
+        playInstrument({ freq: base * 1.5, dur: 0.20, db: -3.2, atTime: c.currentTime + 0.03, timbre: 'celesta', tag: 'ok' });
+      } else if (streak >= 3) {
+        playInstrument({ freq: base * 1.5, dur: 0.16, db: -5.0, atTime: c.currentTime + 0.035, timbre: 'celesta', tag: 'ok' });
       }
-      if (streak >= 6 && streak % 3 === 0) this.combo(streak);
+      if (streak === 5 || streak === 10 || (streak > 10 && streak % 5 === 0)) this.combo(streak);
     },
     combo(streak = 3) {
       if (streak >= 5) vibrate(20);
@@ -1115,25 +1118,191 @@ const CHALLENGE_PACK_TIERS = [
   { count: 15, reqScore: 75 }
 ];
 
-function getBrainPersona(dimScores) {
-  const entries = DIMS.filter(d => typeof dimScores[d.key] === 'number')
-    .map(d => ({ key: d.key, label: d.label, score: dimScores[d.key] }))
-    .sort((a, b) => b.score - a.score);
-  if (entries.length === 0) return { icon: '✨', title: '潜能探索者', fullTitle: '✨ 潜能探索者', desc: '点亮五维脑力星盘，揭晓专属画像', isPreview: true };
-  if (entries.length === 1) return { icon: '🌱', title: '星芒初绽', fullTitle: '🌱 星芒初绽', desc: `已点亮${entries[0].label}，再测 4 维生成完整画像`, isPreview: true };
-  const top1 = entries[0], lowest = entries[entries.length - 1];
-  const isPreview = entries.length < 5;
-  if (!isPreview && lowest.score >= 82 && (top1.score - lowest.score) <= 12) return { icon: '💎', title: '六边形超脑', fullTitle: '💎 六边形超脑', desc: '五维高分均衡拉满的全能型选手', isPreview: false };
-  const high = top1.score >= 78;
-  const map = {
-    speed: high ? { icon: '⚡', title: '闪电反射弧', desc: '神经传导极快，出手总在毫秒之间' } : { icon: '🚀', title: '轻快急先锋', desc: '直觉干脆利落，擅长快节奏迎战' },
-    attention: high ? { icon: '🎯', title: '鹰眼锁定官', desc: '视觉索敌精准，蛛丝马迹无所遁形' } : { icon: '🔭', title: '聚光观察员', desc: '目光沉稳聚焦，擅长在杂乱中锁定目标' },
-    inhibition: high ? { icon: '🧘', title: '禅定抗扰王', desc: '泰山崩于前而色不变，假动作零误触' } : { icon: '🛡️', title: '稳健守门员', desc: '克制冲动有一套，稳扎稳打少失误' },
-    memory: high ? { icon: '📸', title: '人肉照相机', desc: '细节与序列过目不忘，脑内自带高清缓存' } : { icon: '🗂️', title: '记忆收纳师', desc: '条理清晰，擅长在脑海中有序留存信息' },
-    flexibility: high ? { icon: '🔀', title: '多线操控师', desc: '规则切换丝滑无缝，大脑自带多线程' } : { icon: '🌊', title: '灵巧应变派', desc: '换挡转弯轻巧顺畅，不钻牛角尖' }
+// V7.9 偏科反差人设 + 8 档防撞车文案库（wuwei_report_persona_copy_v1）
+const REPORT_PERSONA_COPY_V1 = {
+  balanceThreshold: 12,
+  scoreTiers: [
+    { id: 'T1', range: [0, 29], badge: '节能休眠态', comments: [
+      '大脑正在深度省电模式，建议先喝口冰美式开机',
+      '别慌，这不是实力不行，是你的大脑拒绝在休息日加班',
+      '主打一个松弛感，胜负什么的完全不放在眼里',
+      '你的反应速度和网速一样，正在努力重连中……'
+    ]},
+    { id: 'T2', range: [30, 44], badge: '开机预热中', comments: [
+      '脑子刚开机加载到 40%，再来一把直接起飞',
+      '刚才那局不算，绝对是手指还没跟上大脑的节奏',
+      '属于慢热型选手，热身完毕马上就要开始发力了',
+      '这分数说明你最近太累了，急需摸鱼三分钟回血',
+      '低开高走才是主角剧本，下一把准备惊艳所有人'
+    ]},
+    { id: 'T3', range: [45, 54], badge: '随缘佛系流', comments: [
+      '一半靠实力，一半靠蒙，主打一个顺其自然',
+      '大脑运行平稳，偶尔卡顿，重启一下还能再战',
+      '及格线就在前面招手，就差那么一点点手速',
+      '你这表现像极了周一上午九点的我，灵魂还在路上',
+      '说差不差，说强还得练，属于潜力股天花板',
+      '主打一个重在参与，但稍微认真点就能碾压一半人',
+      '手和脑子偶尔各干各的，磨合一下就能起飞'
+    ]},
+    { id: 'T4', range: [55, 64], badge: '人间清醒派', comments: [
+      '稳稳守住人类平均线，但偏科偏得很有个性',
+      '该出手时就出手，偶尔手滑纯属给对手留面子',
+      '大脑 CPU 占用率仅 50%，明显还有隐藏实力没掏出来',
+      '日常够用、打榜还差口气，再练两天就能群里称王',
+      '刚好卡在“好像很厉害”和“也就那样”的微妙边界',
+      '不卷不躺，刚刚好够在朋友面前吹一波的水平',
+      '实力在线但容易分心，收起手机认真打能飙 80+'
+    ]},
+    { id: 'T5', range: [65, 74], badge: '实力进阶者', comments: [
+      '大脑转得挺溜，已经甩开一大半还在缓冲的路人',
+      '这波操作有点东西，放在微信群里妥妥的中上战力',
+      '脑子够用、手速也稳，离真正的大神只差临门一脚',
+      '属于平时低调、一上场就能把朋友按在地上摩擦的类型',
+      '逻辑和手感双双在线，唯一缺点是还没冲进前 10%',
+      '大脑散热良好，已经具备去群里发起 PK 挑衅的资格',
+      '稳中带秀，建议截图发群里看看谁能打破你的纪录'
+    ]},
+    { id: 'T6', range: [75, 84], badge: '高能脑力怪', comments: [
+      '脑子转得比电风扇还快，普通题已经拦不住你了',
+      '这分数发到群里，基本可以直接开启“独孤求败”模式',
+      '手眼脑三线同步，你平时是不是偷偷在练特工技能？',
+      '高能预警！你的大脑配置明显高于出厂默认版本',
+      '大部分人还在读题，你都已经点完下一关了',
+      '强得有点不讲道理，建议把短板补一下直接冲 90+',
+      '这水平不去好友榜踢馆，简直是对脑力的浪费'
+    ]},
+    { id: 'T7', range: [85, 94], badge: 'SSR 脑力战神', comments: [
+      '确认过分数，你是全群最不好惹的大脑天花板',
+      '别人靠蒙你靠碾压，这五边形简直是降维打击',
+      '手速与智商双双爆表，建议立刻发群接受仰望',
+      '大脑超频运行中，系统怀疑你偷偷开了 2 倍速',
+      '这成绩已经够格当朋友圈里的脑力课代表了'
+    ]},
+    { id: 'T8', range: [95, 100], badge: '人形外挂级', comments: [
+      '请停止你的外挂行为，系统已经快算不过你了',
+      '全服凤毛麟角的满配大脑，建议直接截图立碑',
+      '人类大脑的终极形态，群里应该没人敢接你的 PK 了',
+      '无敌是多么寂寞，这五维图已经接近完美正五边形'
+    ]}
+  ],
+  personas: {
+    balanced_high: { title: '满配五边形战神', roast: '五项全能无短板，主打一个让朋友无从下嘴吐槽', pkHook: '我这五维图够工整吧，敢来同题比一比吗？' },
+    balanced_mid: { title: '端水大师型大脑', roast: '哪项都不算拉胯，哪项也不想太卷，主打极致平衡', pkHook: '标准端水五边形已出炉，来看看你的长啥样？' },
+    balanced_low: { title: '全员省电摸鱼脑', roast: '五个脑区整齐划一地选择了躺平，主打一个松弛', pkHook: '我的大脑正在省电模式，谁来帮我唤醒一下？' },
+    attention_memory: { title: '一眼看穿但转头就忘', roast: '当下细节一个不漏，三秒之后全还给系统', pkHook: '我眼神贼尖就是记性差，敢来测测你偏科吗？' },
+    attention_reaction: { title: '慢工出细活鹰眼侠', roast: '看得比谁都准，就是手指永远慢半拍才按下去', pkHook: '眼力拉满手速佛系，来测测你是快手还是鹰眼？' },
+    attention_inhibition: { title: '看清了但管不住手', roast: '眼睛早就发现是坑了，手指还是诚实地踩了上去', pkHook: '大脑喊停手指偏点，群里有人比我更手痒吗？' },
+    attention_flexibility: { title: '一根筋神探', roast: '盯准目标绝不走神，但规则一换当场陷入沉思', pkHook: '专注力拉满但转弯偏慢，你测出来是什么人设？' },
+    memory_attention: { title: '脑内自带硬盘的迷糊蛋', roast: '记性好到能背菜单，但东西放眼前硬是看不见', pkHook: '记性拉满但经常灯下黑，来比比谁的脑子更奇葩！' },
+    memory_reaction: { title: '人形图书馆慢半拍', roast: '脑子里存货满满，但调取数据需要缓冲两秒', pkHook: '脑内缓存超大但读取略慢，敢来同题 PK 吗？' },
+    memory_inhibition: { title: '记性超好但爱上头', roast: '题目全记住了，就是一到干扰题就容易激情乱点', pkHook: '记性拉满抗干扰随缘，测测你的偏科有多离谱！' },
+    memory_flexibility: { title: '死记硬背学霸脑', roast: '背诵题降维打击，遇到 24 点巧算开始疯狂烧 CPU', pkHook: '记忆力封神、巧算略卡壳，来晒晒你的五维图！' },
+    reaction_memory: { title: '七秒光速战神', roast: '手速快到能空手接子弹，但转头就忘子弹放哪了', pkHook: '手速封神记性七秒，敢来测测你是不是同款偏科？' },
+    reaction_attention: { title: '盲狙闪电侠', roast: '不管看没看清，先以光速点下去再说', pkHook: '天下武功唯快不破，就是偶尔瞎点，敢来 PK 吗？' },
+    reaction_inhibition: { title: '手比脑子快半秒', roast: '大脑还在思考要不要点，手指已经替你做完决定了', pkHook: '手速拉满刹车失灵，群里谁能管得住自己的手？' },
+    reaction_flexibility: { title: '直球极速狂魔', roast: '直线冲刺无人能敌，但一到急转弯就容易飘移', pkHook: '反应拉满转弯略飘，来测测你的大脑出厂配置！' },
+    inhibition_attention: { title: '淡定防骗大师', roast: '假动作根本骗不到你，就是找细节时略微佛系', pkHook: '稳如老狗绝不上套，敢来挑战我的抑制力吗？' },
+    inhibition_memory: { title: '稳重健忘老干部', roast: '出手极稳绝不手滑，就是刚看过的图转头就模糊', pkHook: '抗干扰拉满、记性随缘，来看看你的五维反差！' },
+    inhibition_reaction: { title: '三思而后点先生', roast: '宁可慢一秒也不点错一次，主打一个极致稳健', pkHook: '绝不手滑但手速随缘，敢来比比谁更稳吗？' },
+    inhibition_flexibility: { title: '原则拉满倔强派', roast: '定力强到可怕，但碰到花式变通题需要缓缓神', pkHook: '定力封神、变通慢热，测测你是不是同款大脑？' },
+    flexibility_attention: { title: '脑洞鬼才粗心王', roast: '24 点一眼看穿神解法，找不同却容易看漏眼皮底下的', pkHook: '难题秒解、细节随缘，来比比谁的脑洞更大！' },
+    flexibility_memory: { title: '即兴发挥鬼才', roast: '现场应变能力拉满，但别问我刚才那张图画了啥', pkHook: '现挂能力封神、记性靠边站，敢来同题 PK 吗？' },
+    flexibility_reaction: { title: '谋定后动军师脑', roast: '脑子转弯极快、巧算封神，就是拼纯手速略佛系', pkHook: '智商在线手速随缘，群里有纯手速怪来踢馆吗？' },
+    flexibility_inhibition: { title: '戏精变通大王', roast: '脑回路千变万化，就是偶尔太机灵反而自己绕进坑里', pkHook: '脑筋转太快偶尔刹不住车，来晒晒你的脑力人设！' }
+  }
+};
+
+let _lastReportCommentCache = { sig: '', comment: '' };
+
+function getReportPersonaBundle(dimScores, avgScoreOverride = null) {
+  const toPersonaDim = (k) => (k === 'speed' ? 'reaction' : k);
+  const entries = DIMS
+    .map((d, idx) => ({ key: d.key, pKey: toPersonaDim(d.key), label: d.label, idx, score: dimScores[d.key] }))
+    .filter(x => typeof x.score === 'number');
+
+  const avg = typeof avgScoreOverride === 'number'
+    ? Math.max(0, Math.min(100, Math.round(avgScoreOverride)))
+    : (entries.length ? Math.round(entries.reduce((s, x) => s + x.score, 0) / entries.length) : 0);
+
+  const tier = REPORT_PERSONA_COPY_V1.scoreTiers.find(t => avg >= t.range[0] && avg <= t.range[1])
+    || REPORT_PERSONA_COPY_V1.scoreTiers[3];
+
+  const sig = `${tier.id}:${avg}:${entries.map(e => `${e.key}${e.score}`).join(',')}`;
+  let comment = _lastReportCommentCache.comment;
+  if (_lastReportCommentCache.sig !== sig || !comment) {
+    const pool = tier.comments;
+    const pickIdx = Math.floor(Math.random() * pool.length);
+    comment = pool[pickIdx] || pool[0];
+    _lastReportCommentCache = { sig, comment };
+  }
+
+  if (entries.length < 2) {
+    return {
+      avg,
+      tierId: tier.id,
+      badge: tier.badge,
+      comment,
+      spread: 0,
+      isBalanced: true,
+      isPreview: true,
+      personaKey: 'preview',
+      title: entries.length === 0 ? '潜能探索者' : '星芒初绽',
+      roast: entries.length === 0 ? '点亮五维脑力星盘，揭晓你的偏科反差人设' : `已点亮${entries[0].label}，测完五维解锁专属人设海报`,
+      pkHook: '我刚开启五维脑力测评，敢来同题比一比吗？',
+      skewTag: '测评解锁中'
+    };
+  }
+
+  const byDesc = entries.slice().sort((a, b) => (b.score - a.score) || (a.idx - b.idx));
+  const byAsc = entries.slice().sort((a, b) => (a.score - b.score) || (a.idx - b.idx));
+  const maxItem = byDesc[0];
+  const minItem = byAsc[0];
+  const spread = Math.max(0, maxItem.score - minItem.score);
+  const isBalanced = spread < REPORT_PERSONA_COPY_V1.balanceThreshold;
+
+  let personaKey = 'balanced_mid';
+  if (isBalanced) {
+    personaKey = avg >= 75 ? 'balanced_high' : (avg >= 50 ? 'balanced_mid' : 'balanced_low');
+  } else {
+    personaKey = `${maxItem.pKey}_${minItem.pKey}`;
+  }
+  const p = REPORT_PERSONA_COPY_V1.personas[personaKey] || REPORT_PERSONA_COPY_V1.personas.balanced_mid;
+  const skewTag = isBalanced
+    ? (avg >= 75 ? '均衡五边形' : '端水均衡型')
+    : (spread >= 35 ? `极度偏科 · 极差 ${spread}%` : `偏科指数 ${spread}%`);
+
+  return {
+    avg,
+    tierId: tier.id,
+    badge: tier.badge,
+    comment,
+    spread,
+    isBalanced,
+    isPreview: entries.length < 5,
+    personaKey,
+    title: p.title,
+    roast: p.roast,
+    pkHook: p.pkHook,
+    skewTag,
+    maxItem,
+    minItem
   };
-  const c = map[top1.key] || map.attention;
-  return { ...c, fullTitle: `${c.icon} ${c.title}`, isPreview };
+}
+
+function getBrainPersona(dimScores) {
+  const b = getReportPersonaBundle(dimScores);
+  return {
+    icon: b.isBalanced ? '💎' : '🔥',
+    title: b.title,
+    fullTitle: `${b.isBalanced ? '💎' : '🔥'} ${b.title}`,
+    desc: b.roast,
+    badge: b.badge,
+    comment: b.comment,
+    pkHook: b.pkHook,
+    spread: b.spread,
+    skewTag: b.skewTag,
+    isPreview: b.isPreview
+  };
 }
 
 // =====================================================================
@@ -1707,7 +1876,24 @@ const HudBridge = (() => {
   let startedAtV = 0;
   let customManaged = false; // bubble_pop 自行精细管理 +10 跳字
 
-  function renderScoreAndCombo(bump = false) {
+  function spawnFeverFloat(pts, comboVal) {
+    const shell = document.getElementById('playBoardShell');
+    if (!shell) return;
+    const pop = document.createElement('div');
+    pop.className = 'fever-float-pop' + (comboVal >= 10 ? ' is-super' : (comboVal >= 5 ? ' is-fever' : ''));
+    pop.textContent = comboVal >= 10 ? `+${pts} ⚡` : (comboVal >= 5 ? `+${pts} 🔥` : `+${pts}`);
+    shell.appendChild(pop);
+    setTimeout(() => { if (pop.parentNode) pop.remove(); }, 620);
+  }
+
+  function syncFeverVisuals() {
+    const shell = document.getElementById('playBoardShell');
+    if (!shell) return;
+    shell.classList.toggle('fever-mode', liveCombo >= 5 && liveCombo < 10);
+    shell.classList.toggle('super-fever-mode', liveCombo >= 10);
+  }
+
+  function renderScoreAndCombo(bump = false, gainedPts = 0) {
     const sEl = document.getElementById('igScoreText');
     const cEl = document.getElementById('igComboText');
     if (sEl) {
@@ -1721,12 +1907,25 @@ const HudBridge = (() => {
     if (cEl) {
       if (liveCombo <= 0) {
         cEl.style.display = 'none';
+        cEl.classList.remove('is-fever', 'high-combo', 'combo-pop');
       } else {
         cEl.style.display = 'inline-block';
+        cEl.classList.toggle('is-fever', liveCombo >= 5 && liveCombo < 10);
         cEl.classList.toggle('high-combo', liveCombo >= 10);
-        // 第 5 & 9 节：连击 >= 5 时加火苗图标（图标与文字并存，不单靠颜色）
-        cEl.textContent = liveCombo >= 5 ? `🔥 连击 ×${liveCombo}` : `连击 ×${liveCombo}`;
+        if (bump) {
+          cEl.classList.remove('combo-pop');
+          void cEl.offsetWidth;
+          cEl.classList.add('combo-pop');
+        }
+        // V7.9 Fever 连击暴走态：>=5 暴走中，>=10 超频暴走
+        cEl.textContent = liveCombo >= 10
+          ? `⚡ ×${liveCombo} 超频暴走`
+          : (liveCombo >= 5 ? `🔥 ×${liveCombo} 暴走中` : `连击 ×${liveCombo}`);
       }
+    }
+    syncFeverVisuals();
+    if (bump && gainedPts > 0 && liveCombo >= 5) {
+      spawnFeverFloat(gainedPts, liveCombo);
     }
   }
 
@@ -1757,12 +1956,16 @@ const HudBridge = (() => {
 
     if (!isCustom) {
       syncIv = GameClock.setInterval(() => {
-        // 同步连击与进度
+        // 同步连击与进度（V7.9：Fever 态下局内爽感分 ×1.5 / Super Fever ×2.0）
         if (typeof streakCount === 'number' && streakCount !== liveCombo) {
           const increased = streakCount > liveCombo;
           liveCombo = streakCount;
-          if (increased) liveScore += 10;
-          renderScoreAndCombo(increased);
+          let pts = 0;
+          if (increased) {
+            pts = liveCombo >= 10 ? 20 : (liveCombo >= 5 ? 15 : 10);
+            liveScore += pts;
+          }
+          renderScoreAndCombo(increased, pts);
         }
         if (typeof currentProgressPct === 'number') {
           setProgressPct(currentProgressPct);
@@ -1800,19 +2003,23 @@ const HudBridge = (() => {
       GameClock.clear(syncIv);
       syncIv = null;
     }
+    const shell = document.getElementById('playBoardShell');
+    if (shell) shell.classList.remove('fever-mode', 'super-fever-mode');
   }
 
   return {
     startAutoSync,
     stopAutoSync,
     addScore(delta = 10, nextCombo = 1) {
-      liveScore = Math.max(0, liveScore + delta);
       liveCombo = Math.max(0, nextCombo);
-      renderScoreAndCombo(delta > 0);
+      const mult = liveCombo >= 10 ? 2 : (liveCombo >= 5 ? 1.5 : 1);
+      const scaled = delta > 0 ? Math.round(delta * mult) : delta;
+      liveScore = Math.max(0, liveScore + scaled);
+      renderScoreAndCombo(delta > 0, scaled > 0 ? scaled : 0);
     },
     resetCombo() {
       liveCombo = 0;
-      renderScoreAndCombo(false);
+      renderScoreAndCombo(false, 0);
     },
     getScore: () => liveScore,
     getCombo: () => liveCombo,
