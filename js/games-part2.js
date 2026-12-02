@@ -958,7 +958,12 @@ function runTujianQuiz(stage, tagId, levelIdx) {
         if (fallback !== correctText && !pickedDistractors.includes(fallback)) pickedDistractors.push(fallback);
         else pickedDistractors.push(`选项${pickedDistractors.length + 1}`);
       }
-      const options4 = seededShuffle([correctText, ...pickedDistractors], randFn);
+      const FALLBACK_D_SET = new Set(['以上都不是', '画面未出现', '无法判断']);
+      const all4 = [correctText, ...pickedDistractors];
+      const normalOpts = all4.filter(t => !FALLBACK_D_SET.has(t));
+      const fallbackOpts = all4.filter(t => FALLBACK_D_SET.has(t));
+      // V77：兜底项（「以上都不是」等）永远锁死在最后一个槽位（D），绝不乱序到 A/B/C
+      const options4 = [...seededShuffle(normalOpts, randFn), ...fallbackOpts];
       const answerIdx = options4.indexOf(correctText);
       return { options4, answerIdx, correctText };
     };

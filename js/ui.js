@@ -1399,17 +1399,21 @@ function shareToWechatOrCopy() {
   }
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(shareText).then(() => {
-      showToast('已复制好友 PK 分享文案，正在保存海报…');
-      downloadShareCardPng();
-    }).catch(() => downloadShareCardPng());
+      downloadShareCardPng(true);
+      showToast('✅ 挑战口令已复制、海报已保存，去微信粘贴即可发给好友！', 3200);
+    }).catch(() => {
+      downloadShareCardPng(true);
+      showToast('✅ 海报已保存，长按或去微信发给好友吧！', 3000);
+    });
   } else {
-    downloadShareCardPng();
+    downloadShareCardPng(true);
+    showToast('✅ 海报已保存，长按或去微信发给好友吧！', 3000);
   }
 }
 
 // BUG-07：支持 PC 端一键下载五维报告海报 PNG
-function downloadShareCardPng() {
-  SoundEngine.click();
+function downloadShareCardPng(silent = false) {
+  if (!silent) SoundEngine.click();
   const img = document.getElementById('shareCardImg');
   if (!img || !img.src) return;
   const a = document.createElement('a');
@@ -1418,7 +1422,7 @@ function downloadShareCardPng() {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  showToast('已开始下载报告海报');
+  if (!silent) showToast('✅ 报告海报已保存，可直接发给好友');
 }
 
 // 启动初始化

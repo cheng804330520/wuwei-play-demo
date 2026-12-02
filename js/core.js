@@ -831,22 +831,7 @@ const FRAMEWORKS = [
       }
     ]
   },
-  // V5-07：下线《抓拍流星》，《躲炸弹》归属抑制力；新增《颜色字大作战》归属抑制力
-  {
-    id: 'disc_tap', name: '躲炸弹', icon: '💣', homeDim: 'inhibition',
-    desc: '抢绿空投礼盒 · 出现红炸弹立刻收手',
-    tags: [
-      {
-        tagId: 'hold_back', name: '躲炸弹', shortTitle: '躲炸弹', singleFramework: true, dim: 'inhibition', metricUnit: 'pass', smallerBetter: false, evalLevel: 2,
-        goalText: '出绿空投秒抢，出红炸弹别碰！',
-        ruleMainHtml: '出绿空投秒抢，出红炸弹别碰！',
-        ruleSubText: '忍住红炸弹加分，绿盒快点',
-        gestureText: '👆 绿礼盒点，红炸弹收手',
-        demoDesc: '八成绿礼盒、两成红炸弹，稳住不误碰',
-        levels: ['L1 18波慢投', 'L2 20波标准', 'L3 24波急刹', 'L4 26波诱饵', 'L5 28波快切', 'L6 32波大师']
-      }
-    ]
-  },
+  // V77 提审定版：下线《圆盘点按/躲炸弹》（已归档至 archive/retired-games-v77.md），保留《颜色字大作战》主力抑制力
   {
     id: 'color_stroop', name: '颜色字大作战', icon: '🎨', homeDim: 'inhibition',
     desc: '高对比四原色 Stroop 升级版 · 抗阅读惯性干扰',
@@ -948,22 +933,7 @@ const FRAMEWORKS = [
     ]
   },
 
-  // 主场：抑制力
-  {
-    id: 'reverse_cmd', name: '反向口令', icon: '🥊', homeDim: 'inhibition',
-    desc: '拳台假动作反闪：对手晃左你往右闪',
-    tags: [
-      {
-        tagId: 'main', name: '反闪', shortTitle: '反向口令', singleFramework: true, dim: 'inhibition', metricUnit: 'ms', smallerBetter: true, evalLevel: 2,
-        goalText: '对手往左晃，你往右反方向闪！',
-        ruleMainHtml: '对手往左晃，你往右反方向闪！',
-        ruleSubText: '滑动或点按键，永远反着来',
-        gestureText: '👆 朝箭头相反的方向滑或点',
-        demoDesc: '滑动拳台卡片或点方向键极限反闪',
-        levels: ['L1 左右16招', 'L2 四向18招', 'L3 图文20招', 'L4 快闪22招', 'L5 虚晃24招', 'L6 拳王26招']
-      }
-    ]
-  },
+  // 主场：抑制力（下线《反向口令》，已归档至 archive/retired-games-v77.md）
   {
     id: 'pin_needle', name: '见缝插针', icon: '🌍', homeDim: 'inhibition',
     desc: '旋转小行星看准空隙发射信号旗',
@@ -1051,7 +1021,22 @@ const FRAMEWORKS = [
     ]
   },
 
-  // 主场：灵活性
+  // 主场：灵活性（24点合成置顶作为首选推荐；《规则变脸》已归档至 archive/retired-games-v77.md）
+  {
+    id: 'card_24', name: '24点合成', icon: '🃏', homeDim: 'flexibility',
+    desc: '2×2卡片3步合成24 · 答案自动选中连算',
+    tags: [
+      {
+        tagId: 'main', name: '24点', shortTitle: '24点合成', singleFramework: true, dim: 'flexibility', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        goalText: '点两张数字卡和运算符，合成 24！',
+        ruleMainHtml: '点两张数字卡和运算符，合成 24！',
+        ruleSubText: '合并后答案自动选中，直接点下个符号',
+        gestureText: '👆 先点数字，再点运算符与另一张卡',
+        demoDesc: '固定2×2卡位 + 有理数精确运算 + 撤回/提示一步',
+        levels: ['L1 入门60秒', 'L2 熟练60秒', 'L3 进阶60秒', 'L4 挑战60秒', 'L5 专家60秒', 'L6 大师60秒']
+      }
+    ]
+  },
   {
     id: 'seq_grid', name: '序列点格', icon: '🚨', homeDim: 'flexibility',
     desc: '按序剪线拆弹 / 双频密码锁 / 火箭倒数点火',
@@ -1082,36 +1067,6 @@ const FRAMEWORKS = [
         gestureText: '👆 从最大数字倒着点回 1',
         demoDesc: '从最大数一路倒着点回 1',
         levels: ['L1 3×3倒数', 'L2 4×4倒数', 'L3 5×5倒数', 'L4 彩星5×5', 'L5 6×6倒数', 'L6 盲倒数5×5']
-      }
-    ]
-  },
-  {
-    id: 'rule_shift', name: '规则变脸', icon: '🛸', homeDim: 'flexibility',
-    desc: '破译外星飞船悄悄变换的通行暗号',
-    tags: [
-      {
-        tagId: 'main', name: '破译暗号', shortTitle: '规则变脸', singleFramework: true, dim: 'flexibility', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
-        goalText: '先按颜色配对，规则暗变快换挡！',
-        ruleMainHtml: '先按颜色配对，规则暗变快换挡！',
-        ruleSubText: '变规则首探不扣分，看提示转',
-        gestureText: '👆 选与母牌特征一致的卡牌',
-        demoDesc: '开局明示颜色暗号，换规则后凭反馈敏锐转向',
-        levels: ['L1 明示14题', 'L2 明示16题', 'L3 轻提18题', 'L4 三维破译', 'L5 三维快切', 'L6 三维盲切']
-      }
-    ]
-  },
-  {
-    id: 'card_24', name: '24点合成', icon: '🃏', homeDim: 'flexibility',
-    desc: '2×2卡片3步合成24 · 答案自动选中连算',
-    tags: [
-      {
-        tagId: 'main', name: '24点', shortTitle: '24点合成', singleFramework: true, dim: 'flexibility', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
-        goalText: '点两张数字卡和运算符，合成 24！',
-        ruleMainHtml: '点两张数字卡和运算符，合成 24！',
-        ruleSubText: '合并后答案自动选中，直接点下个符号',
-        gestureText: '👆 先点数字，再点运算符与另一张卡',
-        demoDesc: '固定2×2卡位 + 有理数精确运算 + 撤回/提示一步',
-        levels: ['L1 入门60秒', 'L2 熟练60秒', 'L3 进阶60秒', 'L4 挑战60秒', 'L5 专家60秒', 'L6 大师60秒']
       }
     ]
   }
@@ -1191,13 +1146,13 @@ function getTodayKey(ts = Date.now()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-// V5-08：首局安排最直观 1 秒懂规则的《找不同·表情》，10秒内完成首次爽快得分
+// V77 提审定版：5 维首发测评阵容（每维代表作 L3）
 const FIXED_EVAL_LINEUP = [
   { dim: 'attention',   tagKey: 'find_diff:emoji',  levelIdx: 2 }, // 第1局 注意力：找不同·表情 L3
-  { dim: 'speed',       tagKey: 'quick_sort:main',  levelIdx: 2 }, // 第2局 反应力：快手分拣 L3
-  { dim: 'inhibition',  tagKey: 'reverse_cmd:main', levelIdx: 2 }, // 第3局 抑制力：反向口令 L3
-  { dim: 'memory',      tagKey: 'tujian_quiz:main', levelIdx: 2 }, // 第4局 记忆力：图鉴问答 L3
-  { dim: 'flexibility', tagKey: 'seq_grid:schulte', levelIdx: 2 }  // 第5局 灵活性：舒尔特 L3
+  { dim: 'memory',      tagKey: 'tujian_quiz:main', levelIdx: 2 }, // 第2局 记忆力：图鉴问答 L3
+  { dim: 'speed',       tagKey: 'quick_sort:main',  levelIdx: 2 }, // 第3局 反应力：快手分拣 L3
+  { dim: 'inhibition',  tagKey: 'color_stroop:main', levelIdx: 2 }, // 第4局 抑制力：颜色字大作战 L3
+  { dim: 'flexibility', tagKey: 'card_24:main',     levelIdx: 2 }  // 第5局 灵活性：24点合成 L3
 ];
 
 function buildFixedEvalPlan() {
@@ -1214,12 +1169,12 @@ function buildRandomEvalPlan() {
   return buildFixedEvalPlan();
 }
 
-const SAVE_SCHEMA_VERSION = 3;
+const SAVE_SCHEMA_VERSION = 4;
 
 function createFreshSave() {
   return {
     schemaVersion: SAVE_SCHEMA_VERSION,
-    version: 73,
+    version: 77,
     totalGames: 0,
     peakRankIdx: 0,
     tags: {}, // tagKey -> { latestScore, latestMetric, latestRaw, latestSource, latestAt, bestNum, bestLabel, unlockedLvl, selLvl, guideDone, playCount }
@@ -1271,9 +1226,9 @@ function loadSave() {
       if (!planValid) {
         s.eval = { active: false, plan: buildFixedEvalPlan(), lastTagByDim: {}, completedAt: s.eval?.completedAt || null };
       }
-      // FIX-19：schemaVersion 迁移与脏数据清洗
+      // FIX-19 / V77：schemaVersion 迁移与脏数据清洗
       s.schemaVersion = SAVE_SCHEMA_VERSION;
-      s.version = 73;
+      s.version = 77;
       return s;
     }
   } catch {}

@@ -2047,3 +2047,14 @@ body.low-fps-mode .conveyor-top-rail {
   transition: none !important;
   animation: none !important;
 }
+
+/* V77：高对比度不透明 Toast（在毛玻璃弹窗之上依然一眼可读） */
+.toast {
+  background: #3B1470 !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 10px 26px rgba(59, 20, 112, 0.38) !important;
+  max-width: min(90vw, 360px);
+  text-align: center;
+  line-height: 1.4;
+  z-index: 9999;
+}
