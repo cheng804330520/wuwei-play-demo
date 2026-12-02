@@ -742,14 +742,15 @@ button, input, textarea {
 .kw-shape-dot.pink { background: var(--bubble-pink); border: 1.5px solid var(--accent); }
 .kw-shape-dot.blue { background: var(--bubble-blue); }
 
-/* 游戏盘（FIX-04：顶部自然流式排布，消除 5 款游戏主白卡上方大片异常留白） */
+/* 游戏盘（V4-05：height:auto 随内容自适应，彻底消除下方 50%~75% 异常大留白） */
 .play-board-shell {
   position: relative;
-  flex: 1;
-  min-height: 288px;
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 0;
   background: var(--surface);
   border-radius: var(--r-md);
-  padding: 14px var(--sp-16) var(--sp-16);
+  padding: 14px var(--sp-16) 18px;
   box-shadow: var(--clay-card);
   display: flex;
   flex-direction: column;
@@ -759,7 +760,6 @@ button, input, textarea {
 }
 .play-stage-mount {
   width: 100%;
-  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -771,31 +771,29 @@ button, input, textarea {
   display: none;
 }
 
-/* 首局非阻断手势浮层（BUG-01：锚定棋盘顶部安全区，绝不压中央格，pointer-events:none） */
-@keyframes floatGuideHand {
-  0% { opacity: 0; transform: translate(-50%, -6px) scale(0.94); }
-  15% { opacity: 1; transform: translate(-50%, 0) scale(1); }
-  85% { opacity: 1; transform: translate(-50%, 0) scale(1); }
-  100% { opacity: 0; transform: translate(-50%, -4px) scale(0.96); }
-}
+/* 首局非阻断引导占位条（V4-03：独立流式占位条，绝不压住状态栏/标题） */
 .first-play-gesture {
-  position: absolute;
-  left: 50%;
-  top: 8px;
-  z-index: 25;
+  position: static;
+  width: 100%;
+  margin-bottom: 8px;
   pointer-events: none;
-  background: rgba(59, 20, 112, 0.90);
-  color: #FFFFFF;
-  padding: 6px 14px;
+  background: var(--lavender);
+  color: var(--ink);
+  border: 1.5px solid #C4B5FD;
+  padding: 6px 12px;
   border-radius: var(--r-pill);
   font-size: 12.5px;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  white-space: nowrap;
-  box-shadow: 0 6px 14px rgba(59, 20, 112, 0.24);
-  animation: floatGuideHand 2.2s ease forwards;
+  text-align: center;
+}
+/* V4-09：结算页防误触冷却期肉眼可见禁用态 */
+.is-cooling {
+  opacity: 0.55 !important;
+  pointer-events: none !important;
 }
 
 /* 局内 85% 白色暂停遮罩 + 0.8s 恢复防误触缓冲层（第 5 & 8 节） */
@@ -980,6 +978,7 @@ button, input, textarea {
 }
 .clay-bubble.wrong-shake {
   animation: bubbleWrongShake 0.24s ease;
+  box-shadow: 0 0 0 4px rgba(219, 39, 119, 0.55) !important;
 }
 
 /* =====================================================================
@@ -1527,6 +1526,8 @@ button, input, textarea {
   border-radius: var(--r-btn);
   overflow: hidden;
   touch-action: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 18px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0px, #000 18px, #000 100%);
 }
 @keyframes beltRoll {
   from { background-position: 0 0; }
@@ -1592,6 +1593,7 @@ button, input, textarea {
 }
 .digit-box.active-slot { border: 2px solid var(--primary); background: var(--lavender); }
 .digit-box.filled-slot { background: #DCFCE7; color: #065F46; }
+.digit-box.wrong-slot { background: var(--weak-card-bg); color: var(--accent); border: 2px solid var(--accent); animation: bubbleWrongShake 0.24s ease; }
 .numpad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; width: 100%; max-width: 316px; }
 .numpad button {
   min-height: 48px; border-radius: 16px; border: none; background: var(--lavender);

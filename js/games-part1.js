@@ -719,6 +719,10 @@ function runBinaryJudge(stage, tagId, levelIdx) {
     if (qIdx >= totalQ) { finishBinary(); return; }
     isGameInProgress = true;
     currentProgressPct = Math.round((qIdx / totalQ) * 100);
+    // V4-10：切入下一题时彻底清空题干卡状态与按钮残红/绿框
+    shellEl.className = 'timed-q-shell';
+    shellEl.style.background = '';
+    choicesWrap.innerHTML = '';
     updateHud();
     const rng = makeRoundRng(qIdx + 11);
 
@@ -1763,5 +1767,7 @@ function runPinNeedle(stage, levelIdx) {
     }
   };
 
+  // V4-12：同步绘制首帧，彻底消除进局约 1 秒纯白闪烁
+  draw(GameClock.now());
   addRaf(draw);
 }

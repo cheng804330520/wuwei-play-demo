@@ -603,7 +603,7 @@ function runReverseSpan(stage, levelIdx) {
     <div class="rule-banner" id="rsBanner">🔐 记住闪过的特工电报码，等下【倒着拨号】开金库！</div>
     <div class="hud-bar">
       <div class="hud-target" id="rsStatus">截获电报中…</div>
-      <div style="font-size:13px;font-weight:900;color:#2563EB" id="rsRound">密码锁 1/${totalRounds}</div>
+      <div style="font-size:13px;font-weight:900;color:var(--primary);white-space:nowrap;flex-shrink:0" id="rsRound">密码锁 1/${totalRounds}</div>
     </div>
     <div class="digit-slots" id="rsSlots"></div>
     <div class="numpad" id="rsPad">
@@ -614,12 +614,16 @@ function runReverseSpan(stage, levelIdx) {
   const pad = document.getElementById('rsPad');
   const slots = document.getElementById('rsSlots');
 
-  const renderBoxes = (arr, isRecall, len) => {
+  const renderBoxes = (arr, isRecall, len, expectedArr = null) => {
     if (!isRecall) {
       slots.innerHTML = arr.map(d => `<div class="digit-box">${d}</div>`).join('');
     } else {
       slots.innerHTML = Array.from({ length: len }, (_, i) => {
-        if (i < arr.length) return `<div class="digit-box filled-slot">${arr[i]}</div>`;
+        if (i < arr.length) {
+          // V4-11：按错密码位立刻标红 wrong-slot，绝不再错误标绿！
+          const isWrong = expectedArr && arr[i] !== expectedArr[i];
+          return `<div class="digit-box ${isWrong ? 'wrong-slot' : 'filled-slot'}">${arr[i]}</div>`;
+        }
         if (i === arr.length) return `<div class="digit-box active-slot">?</div>`;
         return `<div class="digit-box">·</div>`;
       }).join('');
@@ -653,7 +657,7 @@ function runReverseSpan(stage, levelIdx) {
       const pos = input.length - 1;
       if (n === expected[pos]) { streakCount++; SoundEngine.ok(streakCount); }
       else { streakCount = 0; SoundEngine.err(); }
-      renderBoxes(input, true, len);
+      renderBoxes(input, true, len, expected);
 
       if (input.length >= len) {
         phase = 'done';
@@ -662,8 +666,13 @@ function runReverseSpan(stage, levelIdx) {
           if (input[i] === expected[i]) totalOk++;
           else { totalErr++; rErr++; }
         }
-        if (rErr > 0) currentMistakes.push(`第 ${round + 1} 轮原串 ${seq.join('')}，应倒输 ${expected.join('')}，实输 ${input.join('')}`);
-        else SoundEngine.roundClear();
+        if (rErr > 0) {
+          currentMistakes.push(`第 ${round + 1} 轮原串 ${seq.join('')}，应倒输 ${expected.join('')}，实输 ${input.join('')}`);
+          document.getElementById('rsStatus').textContent = `✕ 本轮错 ${rErr} 位（正解 ${expected.join('')}）`;
+        } else {
+          SoundEngine.roundClear();
+          document.getElementById('rsStatus').textContent = '✓ 解锁成功！准备下一把密码锁…';
+        }
 
         round++;
         currentProgressPct = Math.round((round / totalRounds) * 100);
@@ -846,7 +855,7 @@ const TujianStore = (() => {
   function load() {
     if (cards) return Promise.resolve(cards);
     if (loadingPromise) return loadingPromise;
-    loadingPromise = fetch('tujian/cards.json')
+    loadingPromise = fetch('tujian/cards.json?v=74')
       .then(r => r.json())
       .then(data => {
         cards = (data.cards || []).map(c => ({
@@ -1322,10 +1331,11 @@ function runSeqGrid(stage, tagId, levelIdx) {
         SoundEngine.ok(streakCount);
         c.classList.add('flash-ok');
         addTimeout(() => c.classList.remove('flash-ok'), 260);
-        // BUG-10：舒尔特已点数字置灰并带轻打勾标识，一眼区分已点与待点
-        if (tagId === 'schulte' && !swapMode) {
+        // BUG-10 & V4-13：舒尔特与交替统一已点格子置灰并带轻打勾标识，数字与字母视觉强度一致
+        if ((tagId === 'schulte' || tagId === 'alt') && !swapMode) {
           c.style.opacity = '0.38';
           c.style.background = '#EDE9FE';
+          c.style.borderColor = '#C4B5FD';
           c.innerHTML = `${curVal}<span style="position:absolute;right:4px;top:2px;font-size:10px;color:#10B981">✓</span>`;
         }
         stepIdx++;
@@ -1614,7 +1624,7 @@ const CARD24_BANKS = [
     { id: 'L1_004', nums: [2, 3, 4, 6], step0: [4, '×', 6] },
     { id: 'L1_005', nums: [1, 2, 3, 4], step0: [2, '×', 3] },
     { id: 'L1_006', nums: [3, 4, 6, 8], step0: [3, '×', 8] },
-    { id: 'L1_007', nums: [2, 2, 6, 6], step0: [2, '+', 2] },
+    { id: 'L1_007', nums: [2, 2, 6, 6], step0: [2, '×', 6] },
     { id: 'L1_008', nums: [5, 6, 7, 6], step0: [5, '+', 7] }
   ],
   // L2 熟练：允许整除，多解全整数
@@ -1876,20 +1886,47 @@ function runCard24(stage, levelIdx) {
     renderBoard();
   };
 
+  // V4-01：有理数精确 DFS 求解器，保证「提示一步」100% 给出必达 24 的真实第一步，绝无死路！
+  const solveFirstStepFor24 = (fracs, allowNeg) => {
+    const ops = ['+', '-', '×', '÷'];
+    const dfs = (arr) => {
+      if (arr.length === 1) return arr[0].num === 24 && arr[0].den === 1 ? [] : null;
+      for (let i = 0; i < arr.length; i++) {
+        for (let j = 0; j < arr.length; j++) {
+          if (i === j) continue;
+          const rest = arr.filter((_, k) => k !== i && k !== j);
+          for (const op of ops) {
+            if ((op === '+' || op === '×') && i > j) continue;
+            const r = calcFrac(arr[i], arr[j], op);
+            if (!r) continue;
+            if (!allowNeg && r.num < 0) continue;
+            const sub = dfs([...rest, r]);
+            if (sub !== null) return [[arr[i], op, arr[j]], ...sub];
+          }
+        }
+      }
+      return null;
+    };
+    const path = dfs(fracs);
+    return path && path.length > 0 ? path[0] : null;
+  };
+
   hintBtn.onclick = () => {
     if (ended || hintUsedThisRound) return;
     SoundEngine.click();
     hintUsedThisRound = true;
-    // 若非 4 卡态自动回退至 4 卡初始态，再高亮标准解第 1 步
+    // 若非 4 卡态自动回退至 4 卡初始态，再通过有理数 DFS 计算 100% 可达 24 的第一步
     while (historyStack.length > 0) slots = historyStack.pop();
     selectedSlot = -1;
     selectedOp = null;
-    const [n1, op, n2] = curPuzzle.step0;
-    const i1 = slots.findIndex(s => s && s.frac.den === 1 && s.frac.num === n1);
-    const i2 = slots.findIndex((s, i) => i !== i1 && s && s.frac.den === 1 && s.frac.num === n2);
+    const initFracs = slots.map(s => s.frac);
+    const solvedStep = solveFirstStepFor24(initFracs, allowNegative);
+    const [f1, op, f2] = solvedStep || [makeFrac(curPuzzle.step0[0]), curPuzzle.step0[1], makeFrac(curPuzzle.step0[2])];
+    const i1 = slots.findIndex(s => s && s.frac.num === f1.num && s.frac.den === f1.den);
+    const i2 = slots.findIndex((s, i) => i !== i1 && s && s.frac.num === f2.num && s.frac.den === f2.den);
     hintSlots = [i1, i2].filter(i => i >= 0);
     hintOp = op;
-    hintBanner.textContent = `💡 第一步提示：${n1} ${op} ${n2}`;
+    hintBanner.textContent = `💡 第一步提示：${f1.num} ${op} ${f2.num}`;
     renderBoard();
   };
 

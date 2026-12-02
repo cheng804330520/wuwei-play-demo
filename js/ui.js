@@ -80,8 +80,11 @@ function showScreen(screenId) {
   if (el) el.classList.add('active');
 
   if (screenId === 'screenSettle') {
-    // BUG-02：倒计时归零瞬间进入结算页时加 850ms 按钮防误触冷却锁
+    // V4-09：结算页 850ms 防误触冷却锁 + 肉眼可见禁用态
     settleGuardUntil = performance.now() + 850;
+    const btns = ['settleMainBtn', 'settleSecBtn', 'settleThirdLink'].map(id => document.getElementById(id)).filter(Boolean);
+    btns.forEach(b => b.classList.add('is-cooling'));
+    window.setTimeout(() => btns.forEach(b => b.classList.remove('is-cooling')), 850);
   }
 
   const shell = document.getElementById('phoneShell');
