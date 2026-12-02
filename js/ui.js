@@ -53,6 +53,8 @@ let _toastTimer = null;
 function showToast(msg, ms = 2500) {
   const el = document.getElementById('uiToast');
   if (!el) return;
+  if (el.parentNode !== document.body) document.body.appendChild(el);
+  el.style.zIndex = '99999';
   if (_toastTimer) { window.clearTimeout(_toastTimer); _toastTimer = null; }
   el.textContent = msg;
   el.classList.add('show');

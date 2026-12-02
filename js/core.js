@@ -843,10 +843,10 @@ const FRAMEWORKS = [
         tagId: 'main', name: '别看错颜色', shortTitle: '别看错颜色', singleFramework: true, dim: 'inhibition', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
         goalText: '按指令选【字的颜色】或【字的含义】！',
         ruleMainHtml: '按指令选【字的颜色】，别被字义带偏！',
-        ruleSubText: '答对加分升连击，答错扣 1.5 秒',
+        ruleSubText: '左右双大键极速二选一，连对4题升倍率',
         gestureText: '👆 看清顶部指令，点下方对应颜色',
         demoDesc: '红蓝绿黄高对比四原色，L4+解锁双指令切换',
-        levels: ['L1 35秒3选1', 'L2 40秒4选1', 'L3 40秒乱序', 'L4 45秒双令', 'L5 45秒随机', 'L6 45秒大师']
+        levels: ['L1 35秒 · 2选1', 'L2 40秒 · 2选1', 'L3 40秒 · 2选1', 'L4 45秒 · 2选1切义', 'L5 45秒 · 2选1快切', 'L6 45秒 · 2选1超频']
       }
     ]
   },
@@ -873,7 +873,7 @@ const FRAMEWORKS = [
         levels: ['L1 整数16颗', 'L2 近距18颗', 'L3 小数20颗', 'L4 算式20颗', 'L5 混合22颗', 'L6 字号陷阱']
       },
       {
-        tagId: 'stroop', name: '颜色', shortTitle: '调色验色', dim: 'inhibition', metricUnit: 'ms', smallerBetter: true, evalLevel: 2,
+        tagId: 'stroop', name: '颜色', shortTitle: '调色验色', dim: 'speed', metricUnit: 'ms', smallerBetter: true, evalLevel: 2,
         goalText: '看墨水真实颜色，别看字义！',
         ruleMainHtml: '看墨水真实颜色，别看字义！',
         ruleSubText: '选错不扣已得分，稳中求快',
@@ -960,7 +960,7 @@ const FRAMEWORKS = [
     tags: [
       {
         tagId: 'main', name: '探案', shortTitle: '图鉴问答', singleFramework: true, dim: 'memory', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
-        goalText: '观察插画细节，翻面四选一作答！',
+        goalText: '看图翻面四选一',
         ruleMainHtml: '观察插画细节，翻面四选一作答！',
         ruleSubText: '看图软计时不扣分，随时翻面',
         gestureText: '👆 记住细节后点按钮翻面',

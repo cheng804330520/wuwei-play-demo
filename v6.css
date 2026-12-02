@@ -2204,16 +2204,27 @@ body.low-fps-mode .conveyor-top-rail {
 
 #screenPlay.active,
 #screenSettle.active {
+  min-height: 100dvh;
   height: 100dvh;
   max-height: 100dvh;
-  overflow: hidden;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
   padding-bottom: calc(12px + env(safe-area-inset-bottom));
 }
 
+#screenPlay .ig-pause-btn {
+  margin-top: auto;
+  flex-shrink: 0;
+}
+
 #screenSettle .settle-actions {
+  position: sticky;
+  bottom: 0;
   flex-shrink: 0;
   margin-top: auto;
   padding-top: 8px;
+  background: linear-gradient(180deg, rgba(244, 241, 250, 0) 0%, #F4F1FA 28%);
 }
 
 @keyframes c24WrongShake {
