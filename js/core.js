@@ -345,6 +345,17 @@ const SoundEngine = (() => {
 
   return {
     unlock() { const c = ensureCtx(); if (c && bgmEnabled && !lookaheadTimer) startBgmLoop(); },
+    // FIX-18：切后台/锁屏彻底静音挂起 AudioContext，回前台按开关恢复
+    suspendForBg() {
+      if (ctx && ctx.state === 'running') {
+        try { ctx.suspend(); } catch {}
+      }
+    },
+    resumeFromBg() {
+      if (ctx && ctx.state === 'suspended' && (bgmEnabled || sfxEnabled)) {
+        try { ctx.resume(); } catch {}
+      }
+    },
     isBgmOn: () => bgmEnabled,
     isSfxOn: () => sfxEnabled,
     isVibOn: () => vibEnabled,
@@ -742,7 +753,8 @@ const SCORE_CONFIG = {
     'seq_grid:schulte': 1.00,
     'seq_grid:alt': 1.05,
     'seq_grid:reverse': 1.10,
-    'rule_shift:main': 1.10
+    'rule_shift:main': 1.10,
+    'card_24:main': 1.10
   }
 };
 
@@ -1077,7 +1089,22 @@ const FRAMEWORKS = [
         ruleSubText: '变规则首探不扣分，看提示转',
         gestureText: '👆 选与母牌特征一致的卡牌',
         demoDesc: '开局明示颜色暗号，换规则后凭反馈敏锐转向',
-        levels: ['L1 双维明示', 'L2 双维微示', 'L3 双维暗切', 'L4 三维破译', 'L5 三维快切', 'L6 三维盲切']
+        levels: ['L1 明示14题', 'L2 明示16题', 'L3 轻提18题', 'L4 三维破译', 'L5 三维快切', 'L6 三维盲切']
+      }
+    ]
+  },
+  {
+    id: 'card_24', name: '24点合成', icon: '🃏', homeDim: 'flexibility',
+    desc: '2×2卡片3步合成24 · 答案自动选中连算',
+    tags: [
+      {
+        tagId: 'main', name: '24点', shortTitle: '24点合成', singleFramework: true, dim: 'flexibility', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        goalText: '点两张数字卡和运算符，合成 24！',
+        ruleMainHtml: '点两张数字卡和运算符，合成 24！',
+        ruleSubText: '合并后答案自动选中，直接点下个符号',
+        gestureText: '👆 先点数字，再点运算符与另一张卡',
+        demoDesc: '固定2×2卡位 + 有理数精确运算 + 撤回/提示一步',
+        levels: ['L1 入门60秒', 'L2 熟练60秒', 'L3 进阶60秒', 'L4 挑战60秒', 'L5 专家60秒', 'L6 大师60秒']
       }
     ]
   }
@@ -1180,9 +1207,12 @@ function buildRandomEvalPlan() {
   return buildFixedEvalPlan();
 }
 
+const SAVE_SCHEMA_VERSION = 3;
+
 function createFreshSave() {
   return {
-    version: 62,
+    schemaVersion: SAVE_SCHEMA_VERSION,
+    version: 73,
     totalGames: 0,
     peakRankIdx: 0,
     tags: {}, // tagKey -> { latestScore, latestMetric, latestRaw, latestSource, latestAt, bestNum, bestLabel, unlockedLvl, selLvl, guideDone, playCount }
@@ -1227,15 +1257,16 @@ function loadSave() {
       if (!Array.isArray(s.tujianCollection)) s.tujianCollection = [];
       if (!Array.isArray(s.tujianRecentIds)) s.tujianRecentIds = [];
       if (!s.tujianUsedQuestions) s.tujianUsedQuestions = {};
-      const planValid = s.version === 62
-        && s.eval
+      const planValid = s.eval
         && Array.isArray(s.eval.plan)
         && s.eval.plan.length === 5
         && s.eval.plan.every((st, idx) => TAG_MAP[st.tagKey] && st.tagKey === FIXED_EVAL_LINEUP[idx].tagKey && st.levelIdx === 2);
       if (!planValid) {
         s.eval = { active: false, plan: buildFixedEvalPlan(), lastTagByDim: {}, completedAt: s.eval?.completedAt || null };
       }
-      s.version = 62;
+      // FIX-19：schemaVersion 迁移与脏数据清洗
+      s.schemaVersion = SAVE_SCHEMA_VERSION;
+      s.version = 73;
       return s;
     }
   } catch {}
@@ -1325,6 +1356,51 @@ function getRadarSnapshot() {
   // P0-2 硬红线：未测满 5 维前绝不出现“综合”二字！
   const headlineLabel = full ? '五维综合' : '已测平均';
   return { dims, map, litCount, remainCount, full, avgScore, headlineLabel };
+}
+
+// FIX-01：首页 Hero、五维出分、报告页与局内测评进度统一唯一派生数据源（彻底消除三处计数冲突）
+function getUnifiedEvalProgress() {
+  const snap = getRadarSnapshot();
+  if (!save.eval || !Array.isArray(save.eval.plan) || save.eval.plan.length !== 5) {
+    save.eval = { active: false, plan: buildFixedEvalPlan(), lastTagByDim: {}, completedAt: null };
+  }
+  // 将自由选关已点亮的维度与测评 plan 严格同步（非重新测评期间）
+  if (!save.eval.active) {
+    save.eval.plan.forEach(st => {
+      const dInfo = snap.dims[st.dim];
+      if (dInfo && dInfo.lit) {
+        st.done = true;
+        st.score = dInfo.score;
+      } else {
+        st.done = false;
+        st.score = null;
+      }
+    });
+  } else {
+    // 测评进行中：已测完的维度与 snap 保持同源一致
+    save.eval.plan.forEach(st => {
+      const dInfo = snap.dims[st.dim];
+      if (dInfo && dInfo.lit && !st.done) {
+        st.done = true;
+        st.score = dInfo.score;
+      }
+    });
+  }
+  const doneCount = save.eval.plan.filter(s => s.done).length;
+  const remainCount = 5 - doneCount;
+  const nextStepIdx = save.eval.plan.findIndex(s => !s.done);
+  const nextStep = nextStepIdx >= 0 ? save.eval.plan[nextStepIdx] : null;
+  const isMidEval = doneCount > 0 && doneCount < 5;
+  return {
+    snap,
+    plan: save.eval.plan,
+    doneCount,
+    remainCount,
+    nextStepIdx,
+    nextStep,
+    isMidEval,
+    isFull: doneCount === 5
+  };
 }
 
 function getRankState() {

@@ -980,7 +980,7 @@ function runQuickSort(stage, levelIdx) {
   stage.innerHTML = `
     <div class="rule-banner" id="qsRule">📦 王牌分拣流水线：物资滑落，左拨进左箱，右拨进右箱！</div>
     <div class="hud-bar">
-      <div class="hud-target">净分拣 <span class="hud-badge" id="qsNet">0</span> <span style="font-size:12px" id="qsErr">错0·漏0</span></div>
+      <div class="hud-target">正确分拣 <span class="hud-badge" id="qsNet">0</span> <span style="font-size:12px" id="qsErr">错0·漏0</span></div>
       <div class="hud-timer" id="qsTime">${cfg.durSec}s</div>
     </div>
     <div class="sort-stage" id="qsStage"><div class="conveyor-top-rail"></div></div>
@@ -1003,10 +1003,10 @@ function runQuickSort(stage, levelIdx) {
   renderBaskets();
 
   const updateHud = () => {
-    const net = Math.max(0, ok - wrong - missed);
+    // FIX-11：直接显示正确分拣数，避免漏多时恒显 0 造成未计分错觉
     const nEl = document.getElementById('qsNet');
     const eEl = document.getElementById('qsErr');
-    if (nEl) nEl.textContent = net;
+    if (nEl) nEl.textContent = ok;
     if (eEl) eEl.textContent = `错${wrong}·漏${missed}`;
   };
 
@@ -1028,7 +1028,7 @@ function runQuickSort(stage, levelIdx) {
     el.className = 'sort-item';
     el.style.marginLeft = `${-48 + Math.round((rng() - 0.5) * 44)}px`;
     el.textContent = label;
-    el.style.top = '4px';
+    el.style.top = '16px';
     el.style.opacity = '0.2';
     el.style.transition = 'opacity 0.16s ease';
     stg.appendChild(el);
@@ -1205,7 +1205,7 @@ function runFindDiff(stage, tagId, levelIdx) {
   stage.innerHTML = `
     <div class="rule-banner">🕵️ 侦探放大镜：一眼揪出队列里唯一露出破绽的伪装卧底！</div>
     <div class="hud-bar">
-      <div class="hud-target">揪出卧底 <span class="hud-badge" id="fdOk">0</span> <span style="font-size:12px;color:#B91C1C" id="fdErr">误抓 0 次</span></div>
+      <div class="hud-target">揪出卧底 <span class="hud-badge" id="fdOk">0</span> <span style="font-size:12px;color:#B91C1C" id="fdErr">点错 0 次</span></div>
       <div class="hud-timer" id="fdTimer">${durSec}s</div>
     </div>
     <div class="board-wrap"><div class="grid-board" id="fdBoard"></div></div>
@@ -1504,7 +1504,8 @@ function runSymbolScan(stage, levelIdx) {
   const lvl = Math.max(0, Math.min(5, levelIdx));
   const durSec = 45;
   const POOLS = [
-    [{ t: ['cat'], d: ['dog','fox','bear','panda','rabbit','lion'], svg: true, label: '猫咪' }, { t: ['fox'], d: ['dog','cat','bear','lion','panda','frog'], svg: true, label: '狐狸' }],
+    // FIX-10：移除易误认成黄色纽扣的 lion 图标，统一高辨识萌宠画风
+    [{ t: ['cat'], d: ['dog','fox','bear','panda','rabbit','frog'], svg: true, label: '猫咪' }, { t: ['fox'], d: ['dog','cat','bear','rabbit','panda','frog'], svg: true, label: '狐狸' }],
     [{ t: ['↗'], d: ['↑','↓','←','→','↖','↘','↙'] }, { t: ['↙'], d: ['↑','↓','←','→','↖','↗','↘'] }],
     [{ t: ['午'], d: ['牛','干','千','平','生','升'] }, { t: ['晴'], d: ['睛','请','清','情','精','猜'] }],
     [{ t: ['◆'], d: ['●','▲','■','★','⬟','▼'] }, { t: ['▲'], d: ['●','◆','■','★','▼','◀'] }],

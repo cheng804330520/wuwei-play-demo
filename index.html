@@ -14,18 +14,18 @@
       <div class="bg-deco-dot d2"></div>
     </div>
 
-    <!-- 通用顶部栏（第 3 节：琥珀圆点 28×28 +「五维脑力训练」15pt 900 ink + 右侧 44 热区设置胶囊） -->
-    <header class="top-bar" id="globalTopBar">
-      <div class="brand-title-wrap" onclick="onBrandTitleTap()" role="button" tabindex="0">
-        <span class="brand-amber-dot"></span>
-        <span class="brand-title-text">五维脑力训练</span>
-      </div>
-      <button class="settings-gear-btn" onclick="openSettingsModal()" aria-label="设置">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <!-- 通用顶部栏（FIX-17：设置按钮迁至左上角安全区，彻底避让微信小游戏右上角原生胶囊） -->
+    <header class="top-bar" id="globalTopBar" style="justify-content:flex-start;gap:10px">
+      <button class="settings-gear-btn" onclick="openSettingsModal()" aria-label="设置" title="设置">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="3"></circle>
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
         </svg>
       </button>
+      <div class="brand-title-wrap" onclick="onBrandTitleTap()" role="button" tabindex="0">
+        <span class="brand-amber-dot"></span>
+        <span class="brand-title-text">五维脑力训练</span>
+      </div>
     </header>
 
     <!-- ================================================================
@@ -255,6 +255,8 @@
         <span class="setting-label">减少动态效果</span>
         <button class="btn-pill-clay" id="btnSetMotion" onclick="toggleReduceMotion()">跟随系统</button>
       </div>
+      <!-- FIX-14：直接提供带二次确认的「重置测评进度」入口 -->
+      <button class="btn-secondary-clay" style="color:var(--accent)" onclick="requestResetEvalProgress()">重置测评 / 清空本地进度</button>
 
       <!-- 开发者调试暗门：连点下方版本号 5 次解锁 -->
       <div id="devMenuBox" style="display:none;flex-direction:column;gap:8px;padding:12px;background:var(--bg);border-radius:16px">
@@ -276,12 +278,11 @@
     </div>
   </div>
 
-  <!-- 3. 100 卡图鉴画册弹窗 -->
+  <!-- 3. 100 卡图鉴画册弹窗（FIX-16：彻底移除顶部分类标签，直接展示全量 100 卡网格） -->
   <div id="modalCollection" class="modal-mask">
     <div class="modal-card" style="max-width:392px">
       <h3 style="margin:0;font-size:17px;font-weight:900;color:var(--ink)" id="colCountTitle">图鉴画册（已收集 0 / 100）</h3>
       <div class="sub-note">在「图鉴问答」中答对卡片即可点亮原画与冷知识</div>
-      <div class="lib-filter-bar" id="colFilterBar" style="justify-content:center"></div>
       <div id="colCardZoom" style="display:none;background:var(--bg);border-radius:16px;padding:10px"></div>
       <div class="collection-grid" id="colGrid"></div>
       <button class="btn-cta-main" onclick="closeModal('modalCollection');sessionCtx={type:'free',returnToFramework:false};launchTagGame('tujian_quiz:main',0)">去玩图鉴问答 →</button>

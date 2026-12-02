@@ -742,29 +742,28 @@ button, input, textarea {
 .kw-shape-dot.pink { background: var(--bubble-pink); border: 1.5px solid var(--accent); }
 .kw-shape-dot.blue { background: var(--bubble-blue); }
 
-/* 游戏盘（白卡圆角 28、粘土内凹+柔光阴影） */
+/* 游戏盘（FIX-04：顶部自然流式排布，消除 5 款游戏主白卡上方大片异常留白） */
 .play-board-shell {
   position: relative;
   flex: 1;
-  min-height: 300px;
+  min-height: 288px;
   background: var(--surface);
   border-radius: var(--r-md);
-  padding: var(--sp-16);
+  padding: 14px var(--sp-16) var(--sp-16);
   box-shadow: var(--clay-card);
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   overflow: hidden;
 }
 .play-stage-mount {
   width: 100%;
-  height: 100%;
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 8px;
 }
 /* 游戏盘内隐藏旧版重复 rule-banner，统一由外层常驻规则主行承载 */
@@ -1621,7 +1620,122 @@ button, input, textarea {
 }
 .wcst-card.wcst-ok { background: #DCFCE7; border-color: var(--mint); }
 .wcst-card.wcst-err { background: var(--weak-card-bg); border-color: var(--accent); animation: bubbleWrongShake 0.24s ease; }
-.dir-pad { display: grid; grid-template-columns: repeat(3, 76px); grid-template-rows: repeat(2, 50px); gap: 8px; justify-content: center; }
+.dir-pad { display: grid; grid-template-columns: repeat(3, minmax(84px, 1fr)); grid-template-rows: repeat(2, 50px); gap: 8px; justify-content: center; width: 100%; max-width: 288px; }
+.dir-pad.lr-only { grid-template-columns: 1fr 1fr; grid-template-rows: 58px; max-width: 268px; }
+.dir-pad .choice-btn { white-space: nowrap; padding: 8px 6px; }
+.stat-pills-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; width: 100%; }
+
+/* 24点（卡片合成版）2x2固定槽位 + 虚线空槽 + 4运算符 + 极简双按钮 */
+.c24-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  max-width: 268px;
+}
+.c24-slot {
+  height: 84px;
+  border-radius: 22px;
+  background: var(--bg);
+  border: 2.5px solid var(--lavender);
+  box-shadow: var(--clay-pill);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+  font-weight: 900;
+  color: var(--ink);
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+.c24-slot.selected {
+  background: var(--lavender);
+  border-color: var(--primary);
+  transform: translateY(-4px) scale(1.03);
+  box-shadow: 0 10px 20px rgba(124, 58, 237, 0.24);
+}
+.c24-slot.empty {
+  background: rgba(237, 233, 254, 0.35);
+  border: 2px dashed #C4B5FD;
+  box-shadow: none;
+  color: transparent;
+  cursor: default;
+  pointer-events: none;
+}
+.c24-slot.hint-glow {
+  border-color: var(--amber);
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.28);
+}
+.c24-slot.merged-pop {
+  animation: scoreBump 0.22s ease;
+}
+.c24-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.05;
+  font-size: 20px;
+}
+.c24-frac .frac-bar {
+  width: 100%;
+  min-width: 24px;
+  height: 2.5px;
+  background: var(--ink);
+  margin: 2px 0;
+  border-radius: 2px;
+}
+.c24-ops {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  width: 100%;
+  max-width: 296px;
+}
+.c24-op-btn {
+  height: 50px;
+  border-radius: 16px;
+  border: 2px solid transparent;
+  background: var(--lavender);
+  color: var(--ink);
+  font-size: 24px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: var(--clay-pill);
+  transition: transform 0.12s ease;
+}
+.c24-op-btn.active {
+  background: var(--primary);
+  color: #FFFFFF;
+  transform: translateY(-2px);
+}
+.c24-op-btn.hint-glow {
+  border-color: var(--amber);
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.3);
+}
+.c24-tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+  max-width: 296px;
+}
+.c24-tool-btn {
+  min-height: 44px;
+  border-radius: 16px;
+  border: none;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: var(--clay-pill);
+  cursor: pointer;
+  padding: 6px 10px;
+}
+.c24-tool-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.c24-tool-btn.idle-pulse {
+  border: 2px solid var(--amber);
+  animation: timerUrgentPulse 1.4s ease-in-out infinite;
+}
 
 /* 图鉴问答（BUG-08：独立题干样式 + 保证插画容器稳定高度） */
 .tj-card-box { width: 100%; max-width: 326px; background: var(--bg); border-radius: var(--r-btn); overflow: hidden; }
@@ -1724,13 +1838,34 @@ button, input, textarea {
   to { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.3); }
 }
 
-/* 图鉴画册网格（BUG-09：底部留足 24px 缓冲防腰斩，未解锁态剪影+小锁标识） */
-.collection-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-height: 50dvh; overflow-y: auto; padding: 2px 2px 24px; }
-.col-item { background: var(--bg); border-radius: 14px; overflow: hidden; padding-bottom: 5px; cursor: pointer; }
-.col-item img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; display: block; }
-.col-item.locked { opacity: 0.85; border: 1.5px dashed #C4B5FD; }
+/* 图鉴画册网格（FIX-16：根治移动端 3 列卡片被压扁成细长横条的严重渲染 Bug） */
+.collection-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 10px;
+  width: 100%;
+  max-height: 54vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 2px 24px;
+}
+.col-item {
+  background: var(--bg);
+  border-radius: 14px;
+  overflow: hidden;
+  padding-bottom: 6px;
+  cursor: pointer;
+  flex-shrink: 0;
+  min-height: 106px;
+  display: flex;
+  flex-direction: column;
+}
+.col-item img { width: 100%; height: 74px; aspect-ratio: 4 / 3; object-fit: cover; display: block; flex-shrink: 0; }
+.col-item.locked { opacity: 0.88; border: 1.5px dashed #C4B5FD; }
 .col-locked-box {
-  width: 100%; aspect-ratio: 3 / 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  width: 100%; height: 74px; aspect-ratio: 4 / 3; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   font-size: 16px; font-weight: 800; color: var(--muted);
   background: linear-gradient(135deg, #F4F1FA 0%, #EDE9FE 100%);
 }

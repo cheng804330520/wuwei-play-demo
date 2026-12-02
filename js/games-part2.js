@@ -126,13 +126,17 @@ function runReverseCmd(stage, levelIdx) {
       <div id="rcStim" style="font-size:52px;font-weight:900;min-height:72px;display:flex;align-items:center;justify-content:center;gap:8px">--</div>
       <div class="sub-note">直接在拳台卡上反方向滑动，或点下方闪避键</div>
     </div>
-    <div class="dir-pad" id="rcPad">
-      <div></div>
-      <button class="choice-btn" id="rcBtn0" style="min-height:48px;font-size:15px;${cfg.mode==='lr'?'opacity:0.25;pointer-events:none':''}">⬆️ 上闪</button>
-      <div></div>
-      <button class="choice-btn" id="rcBtn2" style="min-height:48px;font-size:15px">⬅️ 左闪</button>
-      <button class="choice-btn" id="rcBtn1" style="min-height:48px;font-size:15px;${cfg.mode==='lr'?'opacity:0.25;pointer-events:none':''}">⬇️ 下蹲</button>
-      <button class="choice-btn" id="rcBtn3" style="min-height:48px;font-size:15px">➡️ 右闪</button>
+    <div class="dir-pad ${cfg.mode === 'lr' ? 'lr-only' : ''}" id="rcPad">
+      ${cfg.mode === 'lr'
+        ? `<button class="choice-btn" id="rcBtn2" style="min-height:54px;font-size:15px">⬅️ 左闪</button>
+           <button class="choice-btn" id="rcBtn3" style="min-height:54px;font-size:15px">➡️ 右闪</button>`
+        : `<div></div>
+           <button class="choice-btn" id="rcBtn0" style="min-height:48px;font-size:14.5px">⬆️ 上闪</button>
+           <div></div>
+           <button class="choice-btn" id="rcBtn2" style="min-height:48px;font-size:14.5px">⬅️ 左闪</button>
+           <button class="choice-btn" id="rcBtn1" style="min-height:48px;font-size:14.5px">⬇️ 下蹲</button>
+           <button class="choice-btn" id="rcBtn3" style="min-height:48px;font-size:14.5px">➡️ 右闪</button>`
+      }
     </div>
   `;
 
@@ -330,6 +334,7 @@ function runMemoryGrid(stage, tagId, levelIdx) {
         const cell = document.createElement('div');
         cell.className = 'chase-cell';
         cell.style.fontSize = fontSz;
+        cell.dataset.idx = String(i);
         cell.onclick = () => {
           if (phase !== 'recall') return;
           if (picked.includes(i)) return;
@@ -420,6 +425,31 @@ function runMemoryGrid(stage, tagId, levelIdx) {
         grid.appendChild(cell);
         cells.push(cell);
       }
+
+      // FIX-07：支持按住一笔滑动连线追捕（兼容移动端 touch 与鼠标 pointer，保留逐格点击）
+      let isDraggingPath = false;
+      grid.style.touchAction = 'none';
+      grid.onpointerdown = (e) => {
+        if (phase !== 'recall') return;
+        isDraggingPath = true;
+        const tCell = e.target.closest('.chase-cell');
+        if (tCell && tCell.dataset.idx !== undefined) {
+          const ci = Number(tCell.dataset.idx);
+          if (!picked.includes(ci)) cells[ci]?.onclick();
+        }
+      };
+      grid.onpointermove = (e) => {
+        if (!isDraggingPath || phase !== 'recall') return;
+        const elAt = document.elementFromPoint(e.clientX, e.clientY);
+        const tCell = elAt ? elAt.closest('.chase-cell') : null;
+        if (tCell && tCell.dataset.idx !== undefined) {
+          const ci = Number(tCell.dataset.idx);
+          if (!picked.includes(ci)) cells[ci]?.onclick();
+        }
+      };
+      const stopDrag = () => { isDraggingPath = false; };
+      grid.onpointerup = stopDrag;
+      grid.onpointercancel = stopDrag;
 
       // 第一幕：小偷从「开始」一格格连贯跑向「结束」（无连线、无数字，完全对齐视频！）
       document.getElementById('mgBanner').textContent = '🦹 小偷正在逃跑，盯紧他踩亮的路线！';
@@ -930,18 +960,20 @@ function runTujianQuiz(stage, tagId, levelIdx) {
       stopSoftTimer();
       const card = roundCards[rIdx];
       currentProgressPct = Math.round((rIdx / roundCards.length) * 100);
+      // FIX-02：并行预加载后续卡片插画，并在当前插画 onload 前冻结软计时
+      roundCards.slice(rIdx, rIdx + 3).forEach(c => { const im = new Image(); im.src = c.imgUrl; });
 
       stage.innerHTML = `
         <div class="hud-bar">
           <div class="hud-target">🕵️ 现场勘察 <span class="hud-badge">${rIdx + 1}/${roundCards.length}</span></div>
-          <div style="font-size:13px;font-weight:900;color:#0F172A" id="tjSecLeft">观察 ${cfg.sec}s</div>
+          <div style="font-size:13px;font-weight:900;color:#0F172A" id="tjSecLeft">加载插画中…</div>
         </div>
         <div class="tj-card-box">
           <div class="tj-img-wrap">
-            <img src="${card.imgUrl}" alt="${card.title}" onerror="this.onerror=null;this.style.opacity='0.35';this.parentElement.insertAdjacentHTML('beforeend','<div style=\\'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:var(--ink)\\'>插画加载中，可直接点击下方翻面</div>')" />
+            <img id="tjMainImg" src="${card.imgUrl}" alt="${card.title}" />
           </div>
           <div style="padding:8px 11px;text-align:left">
-            <div style="font-size:15px;font-weight:900;color:#0F172A">${card.id}. ${card.title} <span style="font-size:11px;color:#64748B">· ${card.category}</span></div>
+            <div style="font-size:15px;font-weight:900;color:#0F172A">${card.id}. ${card.title}</div>
             <div style="font-size:12px;font-weight:700;color:#475569;margin-top:2px;line-height:1.4">💡 线索：${card.knowledge}</div>
           </div>
         </div>
@@ -950,19 +982,41 @@ function runTujianQuiz(stage, tagId, levelIdx) {
         <button class="btn btn-primary" style="width:100%;max-width:334px;padding:12px;font-size:15px" id="tjReadyBtn">🕵️ 记好了，合上卷宗破案 →</button>
       `;
 
-      const startV = GameClock.now();
-      const totalMs = cfg.sec * 1000;
-      softIv = GameClock.setInterval(() => {
-        const rem = Math.max(0, totalMs - (GameClock.now() - startV));
-        const fill = document.getElementById('tjSoftFill');
-        const secEl = document.getElementById('tjSecLeft');
-        if (fill) fill.style.width = ((rem / totalMs) * 100).toFixed(1) + '%';
-        if (secEl) secEl.textContent = `软计时 ${Math.ceil(rem / 1000)}s`;
-        if (rem <= 0) {
-          stopSoftTimer();
-          renderQuestionPhase();
-        }
-      }, 80);
+      let timerStarted = false;
+      const startSoftCountdown = () => {
+        if (timerStarted) return;
+        timerStarted = true;
+        const startV = GameClock.now();
+        const totalMs = cfg.sec * 1000;
+        const secEl0 = document.getElementById('tjSecLeft');
+        if (secEl0) secEl0.textContent = `观察 ${cfg.sec}s`;
+        softIv = GameClock.setInterval(() => {
+          const rem = Math.max(0, totalMs - (GameClock.now() - startV));
+          const fill = document.getElementById('tjSoftFill');
+          const secEl = document.getElementById('tjSecLeft');
+          if (fill) fill.style.width = ((rem / totalMs) * 100).toFixed(1) + '%';
+          if (secEl) secEl.textContent = `观察 ${Math.ceil(rem / 1000)}s`;
+          if (rem <= 0) {
+            stopSoftTimer();
+            renderQuestionPhase();
+          }
+        }, 80);
+      };
+
+      const imgEl = document.getElementById('tjMainImg');
+      if (imgEl && imgEl.complete && imgEl.naturalWidth > 0) {
+        startSoftCountdown();
+      } else if (imgEl) {
+        imgEl.onload = startSoftCountdown;
+        imgEl.onerror = () => {
+          imgEl.style.opacity = '0.35';
+          startSoftCountdown();
+        };
+        // 3s 网络兜底，避免弱网永远卡在加载中
+        addTimeout(startSoftCountdown, 3000);
+      } else {
+        startSoftCountdown();
+      }
 
       document.getElementById('tjReadyBtn').onclick = () => {
         SoundEngine.cardFlip();
@@ -982,7 +1036,7 @@ function runTujianQuiz(stage, tagId, levelIdx) {
       stage.innerHTML = `
         <div class="hud-bar">
           <div class="hud-target">翻面四选一 <span class="hud-badge">${rIdx + 1}/${roundCards.length}</span></div>
-          <span style="font-size:11.5px;font-weight:900;padding:3px 9px;border-radius:99px;background:${isKnow ? '#F5F3FF' : '#EFF6FF'};color:${isKnow ? '#6D28D9' : '#2563EB'}">${isKnow ? '知识题 · 图中可验证' : '细节题 · 四选一'}</span>
+          <span style="font-size:11.5px;font-weight:900;padding:3px 9px;border-radius:99px;background:${isKnow ? '#F5F3FF' : '#EFF6FF'};color:${isKnow ? '#6D28D9' : '#2563EB'}">${isKnow ? '趣味冷知识' : '细节题 · 四选一'}</span>
         </div>
         <div class="tj-question-stem">${curQ.stem}</div>
         <div class="tj-opt-list ${hasLongOpt ? 'long-opts' : ''}" id="tjOpts">
@@ -1110,15 +1164,10 @@ function openCollectionModal(filterCat = null) {
 }
 
 function renderCollectionGallery(cards) {
+  // FIX-16：彻底取消分类标签，直接展示全量 100 卡网格
   const got = new Set(save.tujianCollection || []);
   document.getElementById('colCountTitle').textContent = `图鉴画册（已收集 ${got.size} / ${cards.length}）`;
-  const cats = ['全部', '动物', '自然', '生活', '科学', '运动'];
-  const tabsEl = document.getElementById('colFilterBar');
-  tabsEl.innerHTML = cats.map(c =>
-    `<button class="lib-filter-btn ${currentColFilter === c ? 'active' : ''}" onclick="currentColFilter='${c}';renderCollectionGallery(TujianStore.getCardsSync())">${c}</button>`
-  ).join('');
-
-  const list = currentColFilter === '全部' ? cards : cards.filter(c => c.category === currentColFilter);
+  const list = cards;
   const grid = document.getElementById('colGrid');
   grid.innerHTML = '';
   list.forEach(card => {
@@ -1500,12 +1549,18 @@ function runRuleShift(stage, levelIdx) {
             document.getElementById('rsShiftTxt').textContent = `规则切换 ${shifts} 次`;
             if (!cfg.blindShift) {
               SoundEngine.swap();
-              msgEl.classList.remove('shift-pulse');
-              void msgEl.offsetWidth;
-              msgEl.classList.add('shift-pulse');
-              msgEl.textContent = cfg.explicitFirst && lvl === 0
-                ? `🔀 规则变了！现在改为按【${DIM_CN[curRule]}】配对`
-                : '🔀 规则刚刚悄悄变了！请试探新的配对维度';
+              // FIX-09：L1-L3 明确弹出切换横幅并给 0.9s 视觉缓冲，L4+ 暗切且首探不扣连击
+              if (lvl <= 2) {
+                const shiftToast = `⚡ 切换规则：现改为按【${DIM_CN[curRule]}】配对！`;
+                msgEl.textContent = shiftToast;
+                const ruleMainEl = document.getElementById('playRuleMain');
+                if (ruleMainEl) ruleMainEl.textContent = shiftToast;
+                showToast(shiftToast, 1100);
+                addTimeout(nextTrial, 900);
+                return;
+              } else {
+                msgEl.textContent = '🔀 规则刚刚悄悄变了！请试探新的配对维度';
+              }
             }
           }
           addTimeout(nextTrial, 220);
@@ -1540,4 +1595,329 @@ function runRuleShift(stage, levelIdx) {
   };
 
   nextTrial();
+}
+
+// ---------------------------------------------------------------------
+// 框架 15：《24点（卡片合成版）》 (card_24:main) — 灵活性新玩法
+// 严格执行独立交互规范：
+// - 2×2 固定槽位（先选 A 合并后原位变淡紫虚线空槽，结果落于后选 B 原位）
+// - 剩余卡片 ≥ 2 时，新答案自动设为选中态（链式运算零冗余点击）
+// - 有理数 { num, den } + gcd 约分精确运算，非整数以竖式分数展示；除 0 拦截；L1-L3 拦截负数，L4-L6 开放负数与分数
+// - 底部极简双按钮：左「撤回（每局免费1次，第2次起广告撤回）」+ 右「提示一步（高亮标准解第1步）」
+// ---------------------------------------------------------------------
+const CARD24_BANKS = [
+  // L1 入门：+ - × 直出 24 或 3×8 / 4×6，零负数零分数
+  [
+    { id: 'L1_001', nums: [3, 8, 1, 1], step0: [3, '×', 8] },
+    { id: 'L1_002', nums: [4, 6, 2, 2], step0: [4, '×', 6] },
+    { id: 'L1_003', nums: [6, 6, 6, 6], step0: [6, '+', 6] },
+    { id: 'L1_004', nums: [2, 3, 4, 6], step0: [4, '×', 6] },
+    { id: 'L1_005', nums: [1, 2, 3, 4], step0: [2, '×', 3] },
+    { id: 'L1_006', nums: [3, 4, 6, 8], step0: [3, '×', 8] },
+    { id: 'L1_007', nums: [2, 2, 6, 6], step0: [2, '+', 2] },
+    { id: 'L1_008', nums: [5, 6, 7, 6], step0: [5, '+', 7] }
+  ],
+  // L2 熟练：允许整除，多解全整数
+  [
+    { id: 'L2_001', nums: [2, 4, 6, 8], step0: [6, '÷', 2] },
+    { id: 'L2_002', nums: [3, 4, 5, 6], step0: [5, '-', 3] },
+    { id: 'L2_003', nums: [1, 2, 6, 8], step0: [8, '÷', 2] },
+    { id: 'L2_004', nums: [2, 4, 8, 8], step0: [8, '+', 8] },
+    { id: 'L2_005', nums: [3, 3, 6, 8], step0: [8, '-', 6] },
+    { id: 'L2_006', nums: [4, 5, 6, 6], step0: [5, '-', 4] }
+  ],
+  // L3 进阶：12×2 / 24×1 / 48÷2 等拐弯整数解
+  [
+    { id: 'L3_001', nums: [2, 3, 5, 12], step0: [5, '-', 3] },
+    { id: 'L3_002', nums: [4, 7, 8, 9], step0: [9, '-', 7] },
+    { id: 'L3_003', nums: [3, 5, 7, 9], step0: [9, '-', 5] },
+    { id: 'L3_004', nums: [2, 5, 6, 10], step0: [10, '÷', 5] },
+    { id: 'L3_005', nums: [3, 6, 7, 10], step0: [10, '-', 7] },
+    { id: 'L3_006', nums: [4, 6, 7, 9], step0: [9, '-', 6] }
+  ],
+  // L4 挑战：两两分组 + 10-13 大数，开放负数
+  [
+    { id: 'L4_001', nums: [2, 7, 8, 9], step0: [7, '+', 9] },
+    { id: 'L4_002', nums: [4, 4, 10, 10], step0: [10, '×', 10] },
+    { id: 'L4_003', nums: [3, 7, 9, 13], step0: [13, '-', 7] },
+    { id: 'L4_004', nums: [2, 6, 9, 11], step0: [11, '-', 9] },
+    { id: 'L4_005', nums: [5, 7, 8, 12], step0: [8, '-', 7] }
+  ],
+  // L5 专家：唯一解整数 + 简单分数中间值
+  [
+    { id: 'L5_001', nums: [1, 3, 4, 6], step0: [3, '÷', 4] },
+    { id: 'L5_002', nums: [1, 5, 5, 5], step0: [1, '÷', 5] },
+    { id: 'L5_003', nums: [2, 7, 7, 10], step0: [10, '+', 2] },
+    { id: 'L5_004', nums: [4, 4, 7, 7], step0: [4, '÷', 7] },
+    { id: 'L5_005', nums: [2, 3, 5, 12], step0: [12, '÷', 2] }
+  ],
+  // L6 大师：经典分数巧算
+  [
+    { id: 'L6_001', nums: [3, 3, 8, 8], step0: [8, '÷', 3] },
+    { id: 'L6_002', nums: [3, 3, 7, 7], step0: [3, '÷', 7] },
+    { id: 'L6_003', nums: [1, 4, 5, 6], step0: [5, '÷', 4] },
+    { id: 'L6_004', nums: [1, 3, 4, 6], step0: [3, '÷', 4] },
+    { id: 'L6_005', nums: [1, 5, 5, 5], step0: [1, '÷', 5] }
+  ]
+];
+
+function runCard24(stage, levelIdx) {
+  const tagKey = 'card_24:main';
+  const lvl = Math.max(0, Math.min(5, levelIdx));
+  const durSec = 60;
+  const allowNegative = lvl >= 3;
+  const bank = seededShuffle(CARD24_BANKS[lvl], makeRoundRng(lvl * 31 + 7));
+
+  const gcd = (a, b) => {
+    a = Math.abs(a); b = Math.abs(b);
+    while (b) { const t = a % b; a = b; b = t; }
+    return a || 1;
+  };
+  const makeFrac = (num, den = 1) => {
+    if (den < 0) { num = -num; den = -den; }
+    const g = gcd(num, den);
+    return { num: num / g, den: den / g };
+  };
+  const calcFrac = (a, b, op) => {
+    if (op === '+') return makeFrac(a.num * b.den + b.num * a.den, a.den * b.den);
+    if (op === '-') return makeFrac(a.num * b.den - b.num * a.den, a.den * b.den);
+    if (op === '×') return makeFrac(a.num * b.num, a.den * b.den);
+    if (op === '÷') {
+      if (b.num === 0) return null;
+      return makeFrac(a.num * b.den, a.den * b.num);
+    }
+    return null;
+  };
+  const fracHtml = (f) => {
+    if (f.den === 1) return `<span>${f.num}</span>`;
+    return `<span class="c24-frac"><span>${f.num}</span><span class="frac-bar"></span><span>${f.den}</span></span>`;
+  };
+
+  let pIdx = 0, solved = 0, ended = false;
+  let slots = [null, null, null, null]; // 每槽 { id, frac } 或 null
+  let selectedSlot = -1, selectedOp = null, historyStack = [];
+  let freeUndoLeft = 1, adUndoUsed = 0, hintUsedThisRound = false;
+  let hintSlots = [], hintOp = null;
+  let puzzleStartedV = GameClock.now(), startedAtV = GameClock.now();
+  let curPuzzle = bank[0];
+  isGameInProgress = true;
+
+  stage.innerHTML = `
+    <div class="hud-bar">
+      <div class="hud-target">已解出 <span class="hud-badge" id="c24Solved">0</span> 题</div>
+      <div style="font-size:12.5px;font-weight:800;color:var(--primary)" id="c24HintBanner"></div>
+    </div>
+    <div class="c24-grid" id="c24Grid"></div>
+    <div class="c24-ops" id="c24Ops">
+      <button class="c24-op-btn" data-op="+">+</button>
+      <button class="c24-op-btn" data-op="-">−</button>
+      <button class="c24-op-btn" data-op="×">×</button>
+      <button class="c24-op-btn" data-op="÷">÷</button>
+    </div>
+    <div class="c24-tools">
+      <button class="c24-tool-btn" id="c24UndoBtn">↩ 撤回（免费 1 次）</button>
+      <button class="c24-tool-btn" id="c24HintBtn">🎬 提示一步</button>
+    </div>
+  `;
+
+  const gridEl = document.getElementById('c24Grid');
+  const opsEl = document.getElementById('c24Ops');
+  const undoBtn = document.getElementById('c24UndoBtn');
+  const hintBtn = document.getElementById('c24HintBtn');
+  const hintBanner = document.getElementById('c24HintBanner');
+
+  const loadPuzzle = (idx) => {
+    curPuzzle = bank[idx % bank.length];
+    const nums = seededShuffle(curPuzzle.nums, makeRoundRng(idx * 13 + 5));
+    slots = nums.map((n, i) => ({ id: i, frac: makeFrac(n, 1) }));
+    selectedSlot = -1;
+    selectedOp = null;
+    historyStack = [];
+    hintSlots = [];
+    hintOp = null;
+    puzzleStartedV = GameClock.now();
+    hintBanner.textContent = '';
+    hintBtn.classList.remove('idle-pulse');
+    renderBoard();
+  };
+
+  const renderBoard = (mergedIdx = -1) => {
+    gridEl.innerHTML = '';
+    slots.forEach((item, i) => {
+      const btn = document.createElement('button');
+      let cls = 'c24-slot';
+      if (!item) cls += ' empty';
+      else {
+        if (i === selectedSlot) cls += ' selected';
+        if (hintSlots.includes(i)) cls += ' hint-glow';
+        if (i === mergedIdx) cls += ' merged-pop';
+      }
+      btn.className = cls;
+      btn.innerHTML = item ? fracHtml(item.frac) : '·';
+      btn.onclick = () => onSlotTap(i);
+      gridEl.appendChild(btn);
+    });
+
+    opsEl.querySelectorAll('.c24-op-btn').forEach(b => {
+      const op = b.dataset.op;
+      b.classList.toggle('active', selectedOp === op);
+      b.classList.toggle('hint-glow', hintOp === op);
+    });
+
+    undoBtn.disabled = historyStack.length === 0 || (freeUndoLeft <= 0 && adUndoUsed >= 2);
+    undoBtn.textContent = freeUndoLeft > 0
+      ? `↩ 撤回（免费 ${freeUndoLeft} 次）`
+      : (adUndoUsed < 2 ? '🎬 广告撤回' : '↩ 撤回已用完');
+    hintBtn.disabled = hintUsedThisRound;
+    hintBtn.textContent = hintUsedThisRound ? '💡 本局已提示' : '🎬 提示一步';
+  };
+
+  const onSlotTap = (idx) => {
+    if (ended || !slots[idx]) return;
+    SoundEngine.click();
+    if (selectedSlot === -1) {
+      selectedSlot = idx;
+      renderBoard();
+      return;
+    }
+    if (selectedSlot === idx) {
+      selectedSlot = -1;
+      selectedOp = null;
+      renderBoard();
+      return;
+    }
+    if (!selectedOp) {
+      // 未选运算符直接点另一张卡 -> 平滑切换选中焦点
+      selectedSlot = idx;
+      renderBoard();
+      return;
+    }
+    // 执行合并：A(selectedSlot) op B(idx) -> A原位变虚线空槽，结果落于B原位！
+    const a = slots[selectedSlot].frac;
+    const b = slots[idx].frac;
+    const res = calcFrac(a, b, selectedOp);
+    if (!res) {
+      SoundEngine.err();
+      showToast('不能除以 0');
+      selectedOp = null;
+      renderBoard();
+      return;
+    }
+    if (!allowNegative && res.num < 0) {
+      SoundEngine.err();
+      showToast('L1–L3 暂不支持负数结果');
+      selectedOp = null;
+      renderBoard();
+      return;
+    }
+
+    historyStack.push(slots.map(s => (s ? { id: s.id, frac: { ...s.frac } } : null)));
+    slots[selectedSlot] = null;
+    slots[idx] = { id: idx, frac: res };
+    selectedOp = null;
+    hintSlots = [];
+    hintOp = null;
+
+    const aliveCount = slots.filter(Boolean).length;
+    if (aliveCount >= 2) {
+      // 核心定型规则：合并后剩余 ≥ 2 张时，新答案自动设为选中态！
+      selectedSlot = idx;
+      renderBoard(idx);
+    } else {
+      selectedSlot = -1;
+      renderBoard(idx);
+      if (res.num === 24 && res.den === 1) {
+        solved++;
+        streakCount++;
+        SoundEngine.ok(streakCount);
+        HudBridge.addScore(100, streakCount);
+        document.getElementById('c24Solved').textContent = solved;
+        hintBanner.textContent = '✨ 合成 24 成功！';
+        addTimeout(() => {
+          if (!ended) { pIdx++; loadPuzzle(pIdx); }
+        }, 360);
+      } else {
+        streakCount = 0;
+        HudBridge.resetCombo();
+        SoundEngine.err();
+        hintBanner.textContent = `结果是 ${res.den === 1 ? res.num : `${res.num}/${res.den}`}，可点下方撤回`;
+      }
+    }
+  };
+
+  opsEl.querySelectorAll('.c24-op-btn').forEach(b => {
+    b.onclick = () => {
+      if (ended) return;
+      if (selectedSlot === -1) {
+        showToast('先点一张数字卡片');
+        return;
+      }
+      SoundEngine.click();
+      selectedOp = b.dataset.op;
+      renderBoard();
+    };
+  });
+
+  undoBtn.onclick = () => {
+    if (ended || historyStack.length === 0) return;
+    SoundEngine.click();
+    if (freeUndoLeft > 0) {
+      freeUndoLeft--;
+    } else if (adUndoUsed < 2) {
+      adUndoUsed++;
+      showToast('已模拟激励视频撤回一步');
+    } else {
+      return;
+    }
+    slots = historyStack.pop();
+    selectedSlot = -1;
+    selectedOp = null;
+    hintBanner.textContent = '';
+    renderBoard();
+  };
+
+  hintBtn.onclick = () => {
+    if (ended || hintUsedThisRound) return;
+    SoundEngine.click();
+    hintUsedThisRound = true;
+    // 若非 4 卡态自动回退至 4 卡初始态，再高亮标准解第 1 步
+    while (historyStack.length > 0) slots = historyStack.pop();
+    selectedSlot = -1;
+    selectedOp = null;
+    const [n1, op, n2] = curPuzzle.step0;
+    const i1 = slots.findIndex(s => s && s.frac.den === 1 && s.frac.num === n1);
+    const i2 = slots.findIndex((s, i) => i !== i1 && s && s.frac.den === 1 && s.frac.num === n2);
+    hintSlots = [i1, i2].filter(i => i >= 0);
+    hintOp = op;
+    hintBanner.textContent = `💡 第一步提示：${n1} ${op} ${n2}`;
+    renderBoard();
+  };
+
+  loadPuzzle(0);
+
+  addInterval(() => {
+    if (ended) return;
+    const elapsedSec = (GameClock.now() - startedAtV) / 1000;
+    const remainSec = Math.max(0, durSec - elapsedSec);
+    HudBridge.setTimerDisplay(remainSec, true);
+    HudBridge.setProgressPct((elapsedSec / durSec) * 100);
+    if (!hintUsedThisRound && (GameClock.now() - puzzleStartedV) > 15000) {
+      hintBtn.classList.add('idle-pulse');
+    }
+    if (remainSec <= 0) {
+      ended = true;
+      isGameInProgress = false;
+      const targetClear = [3, 4, 5, 5, 6, 6][lvl];
+      const rawBase = solved === 0 ? 8 : Math.min(99, 32 + Math.min(1.2, solved / targetClear) * 64);
+      const finalScore = finalizeTagScore(tagKey, rawBase, solved, Math.max(1, targetClear));
+      settleTagGame({
+        tagKey, levelIdx: lvl, score: finalScore,
+        metricText: `解出 ${solved} 题`,
+        numericVal: solved, smallerBetter: false, unitText: '题',
+        ruleText: '24点（卡片合成版）：60秒内3步卡片合成24，按解出题数与难度系数计分',
+        extraBadges: [`解出 ${solved}题`, `目标 ${targetClear}题`],
+        rawRecord: { solved, freeUndoLeft, adUndoUsed, hintUsedThisRound }
+      });
+    }
+  }, 80);
 }

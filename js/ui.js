@@ -118,14 +118,26 @@ function closeModal(modalId) {
   if (!anyOpen) GameClock.resume('modal');
 }
 
-// 切后台 / 锁屏自动触发局内白色暂停遮罩（零额外弹窗，冻结计时器）
+// FIX-18：切后台 / 锁屏自动触发局内暂停遮罩 + 静音挂起音频，回前台按开关恢复音频
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
+    SoundEngine.suspendForBg();
     if (isGameInProgress && document.getElementById('screenPlay').classList.contains('active')) {
       triggerGamePause(true);
     }
+  } else {
+    SoundEngine.resumeFromBg();
   }
 });
+if (typeof wx !== 'undefined' && wx.onHide && wx.onShow) {
+  wx.onHide(() => {
+    SoundEngine.suspendForBg();
+    if (isGameInProgress && document.getElementById('screenPlay').classList.contains('active')) {
+      triggerGamePause(true);
+    }
+  });
+  wx.onShow(() => SoundEngine.resumeFromBg());
+}
 
 // =====================================================================
 // 1. 粘土拟态五维雷达图绘制器（第 6 节 & 优化 09 & P2 刻度）
@@ -248,12 +260,12 @@ function renderEvalSegBarsInto(barsElId, textElId, currentStepIdx, labelText, ma
 // =====================================================================
 function renderHome() {
   refreshDailyRollover();
-  const snap = getRadarSnapshot();
-
-  const plan = (save.eval && Array.isArray(save.eval.plan)) ? save.eval.plan : buildFixedEvalPlan();
-  const doneInPlan = plan.filter(s => s.done).length;
-  const isMidEval = !!(save.eval && save.eval.active && doneInPlan > 0 && doneInPlan < 5);
-  const currentEvalStep = isMidEval ? plan.find(s => !s.done) : null;
+  // FIX-01：首页 Hero、五维出分、报告页严格共用唯一派生数据源 getUnifiedEvalProgress()
+  const ep = getUnifiedEvalProgress();
+  const snap = ep.snap;
+  const doneInPlan = ep.doneCount;
+  const isMidEval = ep.isMidEval;
+  const currentEvalStep = ep.nextStep;
 
   // 1) 顶部紫色测评主卡（未测大卡 / 中途断点续测卡 / 已测压缩横卡）
   const evalCard = document.getElementById('homeEvalCard');
@@ -657,6 +669,7 @@ function launchTagGame(tagKey, levelIdx = 0, explicitSeed = null) {
   else if (fwId === 'tujian_quiz') runTujianQuiz(stage, tId, currentLevelIdx);
   else if (fwId === 'seq_grid') runSeqGrid(stage, tId, currentLevelIdx);
   else if (fwId === 'rule_shift') runRuleShift(stage, currentLevelIdx);
+  else if (fwId === 'card_24') runCard24(stage, currentLevelIdx);
 
   // 5) 首次玩该玩法时叠加 1.2s 可点穿手势提示浮层（不阻断游戏）
   GuideSystem.showFirstTimeGesture(meta.tagKey, false);
@@ -1020,7 +1033,8 @@ function renderEvalInterStepScreen(nextIdx) {
   const singleCard = document.getElementById('settleSingleCard');
   singleCard.style.display = 'flex';
   document.getElementById('settleSingleBestLine').textContent = `下一维（${nextIdx + 1}/5）：${nextDim.label} · ${nextMeta.shortTitle || nextMeta.name}`;
-  document.getElementById('settleSingleSubInfo').textContent = `玩法预告：${nextMeta.goalText}（已测成绩自动保存）`;
+  // FIX-13：精简预告文案，消除单字孤立换行
+  document.getElementById('settleSingleSubInfo').textContent = `玩法预告：${nextMeta.goalText} · 已测成绩自动保存`;
   document.getElementById('settleMistakeWrap').style.display = 'none';
 
   const mainBtn = document.getElementById('settleMainBtn');
@@ -1151,6 +1165,17 @@ function toggleDevUnlockAll() {
   localStorage.setItem('pf_dev_unlock_l6', devUnlockAllLevels ? '1' : '0');
   syncSettingsUi();
   if (document.getElementById('screenFramework').classList.contains('active')) renderFrameworkScreen();
+}
+
+function requestResetEvalProgress() {
+  SoundEngine.click();
+  closeModal('modalSettings');
+  openConfirmModal(
+    '确认重置测评与本地进度？',
+    '将清空五维得分、历史记录与未完成进度，回到全新未测首页。',
+    '确认重置',
+    confirmResetNewbieState
+  );
 }
 
 function confirmResetNewbieState() {
