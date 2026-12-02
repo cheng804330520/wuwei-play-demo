@@ -49,12 +49,17 @@ function toggleReduceMotion() {
   syncSettingsUi();
 }
 
-function showToast(msg, ms = 2000) {
+let _toastTimer = null;
+function showToast(msg, ms = 2500) {
   const el = document.getElementById('uiToast');
   if (!el) return;
+  if (_toastTimer) { window.clearTimeout(_toastTimer); _toastTimer = null; }
   el.textContent = msg;
   el.classList.add('show');
-  window.setTimeout(() => el.classList.remove('show'), ms);
+  _toastTimer = window.setTimeout(() => {
+    el.classList.remove('show');
+    _toastTimer = null;
+  }, ms);
 }
 
 function clearResumeGuard() {
@@ -80,11 +85,8 @@ function showScreen(screenId) {
   if (el) el.classList.add('active');
 
   if (screenId === 'screenSettle') {
-    // V4-09：结算页 850ms 防误触冷却锁 + 肉眼可见禁用态
+    // V80 P1-4：保留 850ms 防误触点击锁，但移除黄色主按钮入场发灰态（首帧即高饱和亮黄）
     settleGuardUntil = performance.now() + 850;
-    const btns = ['settleMainBtn', 'settleSecBtn', 'settleThirdLink'].map(id => document.getElementById(id)).filter(Boolean);
-    btns.forEach(b => b.classList.add('is-cooling'));
-    window.setTimeout(() => btns.forEach(b => b.classList.remove('is-cooling')), 850);
   }
 
   const shell = document.getElementById('phoneShell');
@@ -93,6 +95,8 @@ function showScreen(screenId) {
     shell.classList.toggle('in-play-mode', screenId === 'screenPlay');
   }
   if (screenId !== 'screenPlay') {
+    HudBridge.stopAutoSync();
+    GameClock.clearAll();
     FpsGuard.stop();
     HudBridge.stopAutoSync();
     GuideSystem.clearFloatingHint();
@@ -291,7 +295,7 @@ function renderHome() {
       <div class="hero-steps-strip">
         <span>① 玩5局小游戏</span><span>→</span><span>② 生成五维图</span><span>→</span><span>③ 练短板集图鉴</span>
       </div>
-      ${showGuideBubble ? `<div class="hero-guide-bubble" id="homeGuideBubble">👆 点这里，30 秒测出你的第一项脑力！</div>` : ''}
+      ${''}
       <button class="btn-cta-main cta-breathe" id="btnHomeMainEval" onclick="dismissHomeGuide();startOrResumeEval(true)">立即开始第 1 关（仅 30 秒）→</button>
       <div class="hero-safe-note">每局约 30 秒 · 随时退出自动存档</div>
     `;
@@ -617,6 +621,7 @@ function startFromFrameworkPage() {
 // =====================================================================
 function launchTagGame(tagKey, levelIdx = 0, explicitSeed = null) {
   clearPauseMaskUi();
+  HudBridge.stopAutoSync();
   GameClock.clearAll();
   SoundEngine.unlock();
   SoundEngine.setDucking(false);
@@ -668,12 +673,20 @@ function launchTagGame(tagKey, levelIdx = 0, explicitSeed = null) {
   // 4) 切换到游戏页并挂载棋盘（零开局弹窗、零全屏倒计时遮挡！）
   showScreen('screenPlay');
   FpsGuard.startForGame();
-  HudBridge.startAutoSync(meta.frameworkId === 'bubble_pop');
+  HudBridge.startAutoSync(meta.frameworkId === 'bubble_pop' || meta.frameworkId === 'card_24');
 
   const stage = document.getElementById('playStage');
   stage.innerHTML = '';
 
   Tracker.track('game_start', { tagKey: meta.tagKey, levelIdx: currentLevelIdx, ctx: sessionCtx.type });
+  if (Tracker.report) {
+    Tracker.report('game_round_start', {
+      game_id: meta.frameworkId,
+      dim_name: meta.dim,
+      level: `L${currentLevelIdx + 1}`,
+      entry_source: sessionCtx.type === 'eval' ? 'assessment' : 'free_play'
+    });
+  }
   const [fwId, tId] = meta.tagKey.split(':');
   if (fwId === 'bubble_pop') runBubblePop(stage, currentLevelIdx);
   else if (fwId === 'disc_tap') runDiscTap(stage, tId, currentLevelIdx);
@@ -1096,8 +1109,8 @@ function renderEvalInterStepScreen(nextIdx) {
   const singleCard = document.getElementById('settleSingleCard');
   singleCard.style.display = 'flex';
   document.getElementById('settleSingleBestLine').textContent = `下一维（${nextIdx + 1}/5）：${nextDim.label} · ${nextMeta.shortTitle || nextMeta.name}`;
-  // FIX-13：精简预告文案，消除单字孤立换行
-  document.getElementById('settleSingleSubInfo').textContent = `玩法预告：${nextMeta.goalText} · 已测成绩自动保存`;
+  // V80 P2：精简预告文案，消除末字孤立换行
+  document.getElementById('settleSingleSubInfo').textContent = `下一关预告：${nextMeta.goalText} · 成绩已自动存档`;
   document.getElementById('settleMistakeWrap').style.display = 'none';
 
   const mainBtn = document.getElementById('settleMainBtn');
@@ -1453,6 +1466,9 @@ function shareToWechatOrCopy() {
   const bundle = getReportPersonaBundle(snap.map, snap.avgScore ?? 0);
   const shareUrl = window.location.href.split('?')[0];
   const shareText = `我的五维脑力人设是【${bundle.title}】（${bundle.avg}分·${bundle.badge}，${bundle.skewTag}）！${bundle.pkHook} 👉 ${shareUrl}`;
+  if (Tracker.report) {
+    Tracker.report('share_action', { share_scene: 'report_poster', avg_score: bundle.avg, persona_id: bundle.personaKey });
+  }
   if (typeof wx !== 'undefined' && wx.shareAppMessage) {
     wx.shareAppMessage({ title: shareText });
     return;

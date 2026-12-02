@@ -1871,7 +1871,21 @@ function runCard24(stage, levelIdx) {
         streakCount = 0;
         HudBridge.resetCombo();
         SoundEngine.err();
-        hintBanner.textContent = `结果是 ${res.den === 1 ? res.num : `${res.num}/${res.den}`}，可点下方撤回`;
+        const valStr = res.den === 1 ? String(res.num) : `${res.num}/${res.den}`;
+        hintBanner.style.color = '#E11D48';
+        hintBanner.textContent = `结果是 ${valStr} ≠ 24，自动重置本题`;
+        const wrongEl = gridEl.children[idx];
+        if (wrongEl) wrongEl.classList.add('wrong-shake');
+        // V80 P0-2：错答≠24自动红闪并在720ms后还原4张原始数字卡，不扣撤回次数、绝不逼看广告
+        addTimeout(() => {
+          if (ended) return;
+          while (historyStack.length > 0) slots = historyStack.pop();
+          selectedSlot = -1;
+          selectedOp = null;
+          hintBanner.style.color = '';
+          hintBanner.textContent = '';
+          renderBoard();
+        }, 720);
       }
     }
   };
@@ -1954,19 +1968,20 @@ function runCard24(stage, levelIdx) {
 
   loadPuzzle(0);
 
+  const targetClear = [3, 4, 5, 5, 6, 6][lvl];
   addInterval(() => {
     if (ended) return;
     const elapsedSec = (GameClock.now() - startedAtV) / 1000;
     const remainSec = Math.max(0, durSec - elapsedSec);
     HudBridge.setTimerDisplay(remainSec, true);
-    HudBridge.setProgressPct((elapsedSec / durSec) * 100);
+    // V80 P0-1：底部得分条严格绑定解出题数进度，0分时静止在0%
+    HudBridge.setProgressPct(Math.min(100, (solved / Math.max(1, targetClear)) * 100));
     if (!hintUsedThisRound && (GameClock.now() - puzzleStartedV) > 15000) {
       hintBtn.classList.add('idle-pulse');
     }
     if (remainSec <= 0) {
       ended = true;
       isGameInProgress = false;
-      const targetClear = [3, 4, 5, 5, 6, 6][lvl];
       const rawBase = solved === 0 ? 8 : Math.min(99, 32 + Math.min(1.2, solved / targetClear) * 64);
       const finalScore = finalizeTagScore(tagKey, rawBase, solved, Math.max(1, targetClear));
       settleTagGame({

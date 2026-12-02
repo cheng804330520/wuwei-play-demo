@@ -1783,125 +1783,145 @@ function runColorStroop(stage, levelIdx) {
   const tagKey = 'color_stroop:main';
   const lvl = Math.max(0, Math.min(5, levelIdx));
   const COLORS = [
-    { id: 'red',    name: '红', hex: '#E53935', fg: '#FFFFFF', shape: '●' },
-    { id: 'blue',   name: '蓝', hex: '#1E88E5', fg: '#FFFFFF', shape: '■' },
-    { id: 'green',  name: '绿', hex: '#2E7D32', fg: '#FFFFFF', shape: '▲' },
-    { id: 'yellow', name: '黄', hex: '#D97706', bg: '#F9A825', fg: '#111827', shape: '◆' }
+    { id: 'red',    char: '红', label: '红色', hex: '#E53935' },
+    { id: 'blue',   char: '蓝', label: '蓝色', hex: '#1E88E5' },
+    { id: 'green',  char: '绿', label: '绿色', hex: '#16A34A' },
+    { id: 'yellow', char: '黄', label: '黄色', hex: '#D97706' }
   ];
+  // V80 重构：Lumosity Color Match 风格左右超大按钮二选一 + 连击倍率条
   const cfgs = [
-    { dur: 35, opts: 3, incong: 0.50, mode: 'ink',    shuffleEvery: 0, tintedBtns: false, target: 16 },
-    { dur: 40, opts: 4, incong: 0.70, mode: 'ink',    shuffleEvery: 0, tintedBtns: false, target: 20 },
-    { dur: 40, opts: 4, incong: 0.85, mode: 'ink',    shuffleEvery: 5, tintedBtns: false, target: 22 },
-    { dur: 45, opts: 4, incong: 0.85, mode: 'switch', shuffleEvery: 0, tintedBtns: false, target: 24 },
-    { dur: 45, opts: 4, incong: 0.90, mode: 'rand',   shuffleEvery: 0, tintedBtns: true,  target: 25 },
-    { dur: 45, opts: 4, incong: 0.95, mode: 'rand',   shuffleEvery: 4, tintedBtns: true,  target: 27 }
+    { dur: 35, incong: 0.70, switchEvery: 0, maxMult: 5,  target: 20 },
+    { dur: 40, incong: 0.72, switchEvery: 0, maxMult: 5,  target: 24 },
+    { dur: 40, incong: 0.75, switchEvery: 0, maxMult: 5,  target: 26 },
+    { dur: 45, incong: 0.75, switchEvery: 7, maxMult: 10, target: 28 },
+    { dur: 45, incong: 0.78, switchEvery: 6, maxMult: 10, target: 30 },
+    { dur: 45, incong: 0.80, switchEvery: 5, maxMult: 10, target: 32 }
   ];
   const cfg = cfgs[lvl];
 
-  let ok = 0, wrong = 0, qIdx = 0, penaltyMs = 0, ended = false, locked = false;
+  let ok = 0, wrong = 0, qIdx = 0, ended = false, locked = false;
   let curAsk = 'ink'; // 'ink' | 'word'
-  let btnOrder = COLORS.slice(0, cfg.opts);
+  let multStreak = 0, mult = 1;
   const startedAtV = GameClock.now();
   isGameInProgress = true;
 
   stage.innerHTML = `
-    <div class="hud-bar">
-      <div class="hud-target" id="csTaskPill" style="color:var(--primary)">任务：选【字的颜色】</div>
-      <div style="font-size:13px;font-weight:900;color:var(--ink)" id="csStat">对 0 · 错 0</div>
+    <div class="stroop-v80-wrap">
+      <div class="stroop-rule-pill" id="csRulePill">🎨 只看字的颜色！</div>
+      <div class="stroop-mult-bar">
+        <span id="csMultLabel">倍率 ×1</span>
+        <div class="stroop-mult-track"><div class="stroop-mult-fill" id="csMultFill"></div></div>
+        <span id="csStat">对 0</span>
+      </div>
+      <div class="stroop-big-card" id="csBigCard">红</div>
+      <div class="stroop-bin-row">
+        <button class="stroop-bin-btn" id="csBtnLeft">红色</button>
+        <button class="stroop-bin-btn" id="csBtnRight">蓝色</button>
+      </div>
     </div>
-    <div class="timed-q-shell" id="csShell" style="min-height:132px">
-      <div id="csWord" style="font-size:66px;font-weight:900;line-height:1.1">红</div>
-    </div>
-    <div id="csChoices" style="display:grid;grid-template-columns:repeat(${cfg.opts === 3 ? 3 : 2}, 1fr);gap:10px;width:100%;max-width:320px"></div>
   `;
 
-  const taskPill = document.getElementById('csTaskPill');
-  const wordEl = document.getElementById('csWord');
-  const choicesEl = document.getElementById('csChoices');
+  const rulePill = document.getElementById('csRulePill');
+  const multLabel = document.getElementById('csMultLabel');
+  const multFill = document.getElementById('csMultFill');
   const statEl = document.getElementById('csStat');
+  const bigCard = document.getElementById('csBigCard');
+  const btnLeft = document.getElementById('csBtnLeft');
+  const btnRight = document.getElementById('csBtnRight');
 
+  let curOpts = [COLORS[0], COLORS[1]];
   let curAnswerId = 'red';
+
+  const updateMultUi = () => {
+    multLabel.textContent = `倍率 ×${mult}`;
+    multFill.style.width = `${((multStreak % 4) / 4) * 100}%`;
+    statEl.textContent = `对 ${ok}`;
+  };
 
   const renderNext = () => {
     if (ended) return;
     const rng = makeRoundRng(qIdx * 23 + 11);
-    if (cfg.mode === 'switch' && qIdx > 0 && qIdx % 6 === 0) {
+    if (cfg.switchEvery > 0 && qIdx > 0 && qIdx % cfg.switchEvery === 0) {
       curAsk = curAsk === 'ink' ? 'word' : 'ink';
       SoundEngine.swap();
-    } else if (cfg.mode === 'rand') {
-      curAsk = rng() < 0.5 ? 'ink' : 'word';
-    } else {
+    } else if (cfg.switchEvery === 0) {
       curAsk = 'ink';
     }
-    if (cfg.shuffleEvery > 0 && qIdx > 0 && qIdx % cfg.shuffleEvery === 0) {
-      btnOrder = seededShuffle(btnOrder, rng);
-    }
 
-    taskPill.textContent = curAsk === 'ink' ? '🎨 选【字的颜色】' : '📖 选【字的含义】';
-    taskPill.style.color = curAsk === 'ink' ? 'var(--primary)' : 'var(--accent)';
+    rulePill.classList.toggle('meaning-mode', curAsk === 'word');
+    rulePill.textContent = curAsk === 'ink' ? '🎨 只看字的颜色！' : '📖 切换：看字的含义！';
 
-    const pool = COLORS.slice(0, cfg.opts);
-    const wordObj = pool[Math.floor(rng() * pool.length)];
+    const wordObj = COLORS[Math.floor(rng() * COLORS.length)];
     const isIncong = rng() < cfg.incong;
-    const others = pool.filter(c => c.id !== wordObj.id);
+    const others = COLORS.filter(c => c.id !== wordObj.id);
     const inkObj = isIncong ? others[Math.floor(rng() * others.length)] : wordObj;
-    curAnswerId = curAsk === 'ink' ? inkObj.id : wordObj.id;
 
-    wordEl.classList.remove('stroop-word-pop');
-    void wordEl.offsetWidth;
-    wordEl.textContent = wordObj.name;
-    wordEl.style.color = inkObj.hex;
-    wordEl.classList.add('stroop-word-pop');
+    const correctObj = curAsk === 'ink' ? inkObj : wordObj;
+    const distractorObj = isIncong
+      ? (curAsk === 'ink' ? wordObj : inkObj)
+      : others[Math.floor(rng() * others.length)];
 
-    choicesEl.innerHTML = '';
-    btnOrder.forEach((c, idx) => {
-      const btn = document.createElement('button');
-      btn.className = 'choice-btn';
-      btn.style.minHeight = '56px';
-      btn.style.fontSize = '18px';
-      if (cfg.tintedBtns) {
-        const fakeBg = pool[(idx + qIdx + 1) % pool.length];
-        btn.style.background = fakeBg.bg || fakeBg.hex;
-        btn.style.color = fakeBg.fg;
-      }
-      btn.textContent = `${c.shape} ${c.name}`;
-      btn.onclick = () => {
-        if (ended || locked) return;
-        locked = true;
-        if (c.id === curAnswerId) {
-          ok++;
-          streakCount++;
-          SoundEngine.ok(streakCount);
-          HudBridge.addScore(10, streakCount);
-          btn.classList.add('fb-ok');
-        } else {
-          wrong++;
-          streakCount = 0;
-          penaltyMs += 1500; // 答错清空连击并扣 1.5 秒
-          SoundEngine.err();
-          HudBridge.resetCombo();
-          btn.classList.add('fb-err');
-          currentMistakes.push(`第 ${qIdx + 1} 题误选「${c.name}」（应选${curAsk === 'ink' ? '字色' : '字义'}）`);
-        }
-        qIdx++;
-        statEl.textContent = `对 ${ok} · 错 ${wrong}`;
-        addTimeout(() => {
-          locked = false;
-          renderNext();
-        }, 160);
-      };
-      choicesEl.appendChild(btn);
-    });
+    curAnswerId = correctObj.id;
+    curOpts = rng() < 0.5 ? [correctObj, distractorObj] : [distractorObj, correctObj];
+
+    bigCard.className = 'stroop-big-card';
+    bigCard.textContent = wordObj.char;
+    bigCard.style.color = inkObj.hex;
+
+    btnLeft.className = 'stroop-bin-btn';
+    btnRight.className = 'stroop-bin-btn';
+    btnLeft.textContent = curOpts[0].label;
+    btnRight.textContent = curOpts[1].label;
   };
 
+  const onChoose = (sideIdx) => {
+    if (ended || locked) return;
+    locked = true;
+    const picked = curOpts[sideIdx];
+    const pickedBtn = sideIdx === 0 ? btnLeft : btnRight;
+    const rightBtn = curOpts[0].id === curAnswerId ? btnLeft : btnRight;
+
+    if (picked.id === curAnswerId) {
+      ok++;
+      streakCount++;
+      multStreak++;
+      mult = Math.min(cfg.maxMult, 1 + Math.floor(multStreak / 4));
+      SoundEngine.ok(streakCount);
+      HudBridge.addScore(10 * mult, streakCount);
+      bigCard.classList.add('flash-ok');
+      pickedBtn.classList.add('hit-ok');
+      qIdx++;
+      updateMultUi();
+      addTimeout(() => { locked = false; renderNext(); }, 110);
+    } else {
+      wrong++;
+      streakCount = 0;
+      multStreak = 0;
+      mult = 1;
+      SoundEngine.err();
+      HudBridge.resetCombo();
+      bigCard.classList.add('flash-err');
+      pickedBtn.classList.add('hit-err');
+      rightBtn.classList.add('hit-ok');
+      currentMistakes.push(`第 ${qIdx + 1} 题误选「${picked.label}」（应选${curAsk === 'ink' ? '字色' : '字义'}）`);
+      qIdx++;
+      updateMultUi();
+      addTimeout(() => { locked = false; renderNext(); }, 250);
+    }
+  };
+
+  btnLeft.onclick = () => onChoose(0);
+  btnRight.onclick = () => onChoose(1);
+
+  updateMultUi();
   renderNext();
 
   addInterval(() => {
     if (ended) return;
-    const elapsedSec = (GameClock.now() - startedAtV + penaltyMs) / 1000;
+    const elapsedSec = (GameClock.now() - startedAtV) / 1000;
     const remainSec = Math.max(0, cfg.dur - elapsedSec);
     HudBridge.setTimerDisplay(remainSec, true);
-    HudBridge.setProgressPct((elapsedSec / cfg.dur) * 100);
+    HudBridge.setProgressPct(Math.min(100, (ok / cfg.target) * 100));
     if (remainSec <= 0) {
       ended = true;
       isGameInProgress = false;
@@ -1913,7 +1933,7 @@ function runColorStroop(stage, levelIdx) {
         tagKey, levelIdx: lvl, score: finalScore,
         metricText: `答对 ${ok} 题 (${Math.round(acc * 100)}%)`,
         numericVal: ok, smallerBetter: false, unitText: '题',
-        ruleText: '颜色字大作战：限时高对比四原色 Stroop 抑制冲分，答错扣 1.5 秒',
+        ruleText: '别看错颜色：左右双大键极速二选一 Stroop 抑制，连对4题升倍率',
         extraBadges: [`答对 ${ok}题`, `答错 ${wrong}次`, `正确率 ${Math.round(acc * 100)}%`],
         rawRecord: { ok, wrong, acc }
       });

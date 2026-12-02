@@ -820,11 +820,11 @@ const FRAMEWORKS = [
     ]
   },
   {
-    id: 'quick_sort', name: '快手分拣', icon: '📦', homeDim: 'speed',
+    id: 'quick_sort', name: '极速分拣', icon: '📦', homeDim: 'speed',
     desc: '传送带物资滑落 · 左右拨入对应货箱',
     tags: [
       {
-        tagId: 'main', name: '分拣', shortTitle: '快手分拣', singleFramework: true, dim: 'speed', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        tagId: 'main', name: '分拣', shortTitle: '极速分拣', singleFramework: true, dim: 'speed', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
         goalText: '物资滑落，左拨进左箱、右拨进右箱！',
         ruleMainHtml: '物资滑落，左拨左箱、右拨右箱！',
         ruleSubText: '滑动或点货箱均可快速归类',
@@ -836,11 +836,11 @@ const FRAMEWORKS = [
   },
   // V77 提审定版：下线《圆盘点按/躲炸弹》（已归档至 archive/retired-games-v77.md），保留《颜色字大作战》主力抑制力
   {
-    id: 'color_stroop', name: '颜色字大作战', icon: '🎨', homeDim: 'inhibition',
+    id: 'color_stroop', name: '别看错颜色', icon: '🎨', homeDim: 'inhibition',
     desc: '高对比四原色 Stroop 升级版 · 抗阅读惯性干扰',
     tags: [
       {
-        tagId: 'main', name: '颜色字', shortTitle: '颜色字', singleFramework: true, dim: 'inhibition', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        tagId: 'main', name: '别看错颜色', shortTitle: '别看错颜色', singleFramework: true, dim: 'inhibition', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
         goalText: '按指令选【字的颜色】或【字的含义】！',
         ruleMainHtml: '按指令选【字的颜色】，别被字义带偏！',
         ruleSubText: '答对加分升连击，答错扣 1.5 秒',
@@ -851,7 +851,7 @@ const FRAMEWORKS = [
     ]
   },
   {
-    id: 'binary_judge', name: '二选一快判', icon: '🕹️', homeDim: 'speed',
+    id: 'binary_judge', name: '左右秒判', icon: '🕹️', homeDim: 'speed',
     desc: '收银验算 / 挑大宝石 / 调色验色 / 门牌分流',
     tags: [
       {
@@ -882,7 +882,7 @@ const FRAMEWORKS = [
         levels: ['L1 入门15题', 'L2 标准18题', 'L3 快判20题', 'L4 底色干扰', 'L5 7色极速', 'L6 大师28题']
       },
       {
-        tagId: 'odd_even', name: '奇偶', shortTitle: '门牌奇偶', dim: 'flexibility', metricUnit: 'ms', smallerBetter: true, evalLevel: 2,
+        tagId: 'odd_even', name: '奇偶', shortTitle: '门牌奇偶', dim: 'speed', metricUnit: 'ms', smallerBetter: true, evalLevel: 2,
         goalText: '看上方提问，底部选否或是！',
         ruleMainHtml: '看上方提问，底部选否或是！',
         ruleSubText: '左右否/是固定，留意换题',
@@ -906,11 +906,11 @@ const FRAMEWORKS = [
     ]
   },
   {
-    id: 'shell_game', name: '定位骰子', icon: '🎩', homeDim: 'attention',
+    id: 'shell_game', name: '秒找骰子', icon: '🎩', homeDim: 'attention',
     desc: '街头魔术杯高速换位 · 可慢放重看一次',
     tags: [
       {
-        tagId: 'main', name: '追踪', shortTitle: '定位骰子', singleFramework: true, dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        tagId: 'main', name: '追踪', shortTitle: '秒找骰子', singleFramework: true, dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
         goalText: '盯紧藏红骰的杯子，停稳点它！',
         ruleMainHtml: '盯紧藏红骰的杯子，停稳点它！',
         ruleSubText: '每局可免费慢放重看一次',
@@ -921,11 +921,11 @@ const FRAMEWORKS = [
     ]
   },
   {
-    id: 'symbol_scan', name: '火眼划消', icon: '🛒', homeDim: 'attention',
+    id: 'symbol_scan', name: '一秒找同款', icon: '🛒', homeDim: 'attention',
     desc: '45秒寻宝货架扫空全部指定目标宝贝',
     tags: [
       {
-        tagId: 'main', name: '寻宝', shortTitle: '火眼划消', singleFramework: true, dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
+        tagId: 'main', name: '寻宝', shortTitle: '一秒找同款', singleFramework: true, dim: 'attention', metricUnit: 'count', smallerBetter: false, evalLevel: 2,
         goalText: '把本屏指定目标宝贝全点光！',
         ruleMainHtml: '把本屏指定目标宝贝全点光！',
         ruleSubText: '点全本屏目标自动换下一屏',
@@ -970,7 +970,7 @@ const FRAMEWORKS = [
     ]
   },
   {
-    id: 'memory_grid', name: '记忆格', icon: '🚓', homeDim: 'memory',
+    id: 'memory_grid', name: '闪光记格子', icon: '🚓', homeDim: 'memory',
     desc: '警察抓小偷路线追缉 + 偷吃地鼠瞬间抓捕',
     tags: [
       {
@@ -994,11 +994,11 @@ const FRAMEWORKS = [
     ]
   },
   {
-    id: 'reverse_span', name: '倒序复述', icon: '🔐', homeDim: 'memory',
+    id: 'reverse_span', name: '数字倒着点', icon: '🔐', homeDim: 'memory',
     desc: '特工电报闪现 · 从后往前倒拨金库密码',
     tags: [
       {
-        tagId: 'main', name: '破译', shortTitle: '倒序复述', singleFramework: true, dim: 'memory', metricUnit: 'pass', smallerBetter: false, evalLevel: 2,
+        tagId: 'main', name: '破译', shortTitle: '数字倒着点', singleFramework: true, dim: 'memory', metricUnit: 'pass', smallerBetter: false, evalLevel: 2,
         goalText: '记住闪过的密码，从后往前倒输！',
         ruleMainHtml: '记住闪过的密码，从后往前倒输！',
         ruleSubText: '单轮失误不中断，倒着拨号',
@@ -1041,7 +1041,7 @@ const FRAMEWORKS = [
     ]
   },
   {
-    id: 'seq_grid', name: '序列点格', icon: '🚨', homeDim: 'flexibility',
+    id: 'seq_grid', name: '极速点数字', icon: '🚨', homeDim: 'flexibility',
     desc: '按序剪线拆弹 / 双频密码锁 / 火箭倒数点火',
     tags: [
       {
@@ -1874,7 +1874,8 @@ const HudBridge = (() => {
   let liveCombo = 0;
   let syncIv = null;
   let startedAtV = 0;
-  let customManaged = false; // bubble_pop 自行精细管理 +10 跳字
+  let customManaged = false; // bubble_pop / card_24 等自行精细管理计时与进度
+  let manualTimerMode = false;
 
   function spawnFeverFloat(pts, comboVal) {
     const shell = document.getElementById('playBoardShell');
@@ -1929,7 +1930,8 @@ const HudBridge = (() => {
     }
   }
 
-  function setTimerDisplay(seconds, isCountdown = true) {
+  function setTimerDisplay(seconds, isCountdown = true, fromAuto = false) {
+    if (!fromAuto) manualTimerMode = true;
     const pill = document.getElementById('playTimerPill');
     const dig = document.getElementById('playTimerDigits');
     if (dig) dig.textContent = formatMMSS(seconds);
@@ -1949,10 +1951,11 @@ const HudBridge = (() => {
     liveScore = 0;
     liveCombo = 0;
     customManaged = isCustom;
+    manualTimerMode = isCustom;
     startedAtV = GameClock.now();
-    renderScoreAndCombo(false);
+    renderScoreAndCombo(false, 0);
     setProgressPct(0);
-    setTimerDisplay(0, false);
+    setTimerDisplay(0, false, true);
 
     if (!isCustom) {
       syncIv = GameClock.setInterval(() => {
@@ -1967,33 +1970,35 @@ const HudBridge = (() => {
           }
           renderScoreAndCombo(increased, pts);
         }
+        // V80 P0-1：底部得分条严格绑定得分/完成进度，0分时静止在0%绝不抽动
         if (typeof currentProgressPct === 'number') {
-          setProgressPct(currentProgressPct);
+          setProgressPct(liveScore <= 0 && currentProgressPct <= 0 ? 0 : currentProgressPct);
         }
+        if (manualTimerMode) return;
         // 自动探测盘内倒计时或正计时并转为标准 M:SS
         const cdIds = ['qsTime', 'fdTimer', 'ssTimer'];
         for (const id of cdIds) {
           const el = document.getElementById(id);
           if (el) {
             const v = parseFloat(el.textContent);
-            if (!isNaN(v)) { setTimerDisplay(v, true); return; }
+            if (!isNaN(v)) { setTimerDisplay(v, true, true); return; }
           }
         }
         const tjEl = document.getElementById('tjSecLeft');
         if (tjEl) {
           const m = tjEl.textContent.match(/(\d+)/);
-          if (m) { setTimerDisplay(Number(m[1]), true); return; }
+          if (m) { setTimerDisplay(Number(m[1]), true, true); return; }
         }
         const ringIds = ['bjRingSec', 'rcRingSec'];
         for (const id of ringIds) {
           const el = document.getElementById(id);
           if (el && el.offsetParent !== null) {
             const v = parseFloat(el.textContent);
-            if (!isNaN(v)) { setTimerDisplay(v, true); return; }
+            if (!isNaN(v)) { setTimerDisplay(v, true, true); return; }
           }
         }
         const elapsed = Math.floor((GameClock.now() - startedAtV) / 1000);
-        setTimerDisplay(elapsed, false);
+        setTimerDisplay(elapsed, false, true);
       }, 90);
     }
   }
@@ -2076,3 +2081,115 @@ const FpsGuard = (() => {
     }
   };
 })();
+
+
+// =====================================================================
+// 13. V80 提审标准：15 个 wx.reportEvent 埋点封装 + 6 个 adUnitId 槽位远程配置壳子
+// =====================================================================
+const V80_REMOTE_AD_CONFIG = {
+  appVersion: '8.0.0',
+  abGroup: 'v80_default',
+  // 6 个独立 adUnitId 槽位（提审前在微信流量主后台申请后替换为真实 ID）
+  adUnits: {
+    ad_rv_ingame:     'adunit-placeholder-rv-ingame',
+    ad_rv_tier:       'adunit-placeholder-rv-tier',
+    ad_rv_meta:       'adunit-placeholder-rv-meta',
+    ad_int_idle:      'adunit-placeholder-int-idle',
+    ad_int_return:    'adunit-placeholder-int-return',
+    ad_banner_static: 'adunit-placeholder-banner-static'
+  },
+  // 提审安全红线：无操作插屏与静态 Banner 默认关闭，过审后由远程配置灰度放量
+  switches: {
+    interstitial_idle:   { enabled: false, idleSec: 45, cooldownSec: 180, dailyCap: 3 },
+    interstitial_return: { enabled: false, minRounds: 3, cooldownSec: 180, dailyCap: 3 },
+    banner_static:       { enabled: false }
+  },
+  rvLimits: { softDailyCap: 8, hardDailyCap: 12, loadTimeoutMs: 3000 }
+};
+
+const AdManager = (() => {
+  const AD_STATE_KEY = 'pf_v80_ad_state';
+  function getState() {
+    const today = typeof getTodayKey === 'function' ? getTodayKey() : new Date().toISOString().slice(0, 10);
+    try {
+      const raw = JSON.parse(localStorage.getItem(AD_STATE_KEY) || 'null');
+      if (raw && raw.date === today) return raw;
+    } catch {}
+    return { date: today, todayRv: 0, todayInt: 0, buffTier: 0, buffExpireAt: 0, passTier: 0, passExpireAt: 0 };
+  }
+  function saveState(st) {
+    try { localStorage.setItem(AD_STATE_KEY, JSON.stringify(st)); } catch {}
+  }
+  function getActiveBuffTier() {
+    const st = getState();
+    return (st.buffTier > 0 && st.buffExpireAt > Date.now()) ? st.buffTier : 0;
+  }
+  function isInFirstEval() {
+    return typeof sessionCtx === 'object' && sessionCtx && sessionCtx.type === 'eval';
+  }
+  return {
+    config: V80_REMOTE_AD_CONFIG,
+    getState,
+    getActiveBuffTier,
+    isInFirstEval,
+    canShowAd(placementId) {
+      if (isInFirstEval()) return false; // 红线：五维首测 5 局全程屏蔽广告
+      if (placementId === 'interstitial_idle') return !!V80_REMOTE_AD_CONFIG.switches.interstitial_idle.enabled;
+      if (placementId === 'interstitial_return') return !!V80_REMOTE_AD_CONFIG.switches.interstitial_return.enabled;
+      if (placementId === 'banner_static') return !!V80_REMOTE_AD_CONFIG.switches.banner_static.enabled;
+      return getState().todayRv < V80_REMOTE_AD_CONFIG.rvLimits.hardDailyCap;
+    },
+    recordRvComplete(tierLine = null) {
+      const st = getState();
+      st.todayRv += 1;
+      if (tierLine === 'buff') {
+        const from = st.buffTier;
+        st.buffTier = Math.min(3, st.buffTier + 1);
+        const mins = st.buffTier === 1 ? 15 : (st.buffTier === 2 ? 60 : 1440);
+        st.buffExpireAt = Date.now() + mins * 60000;
+        if (typeof Tracker !== 'undefined' && Tracker.report) {
+          Tracker.report('ad_tier_upgrade', { tier_line: 'buff', from_tier: from, to_tier: st.buffTier, expire_min: mins });
+        }
+      }
+      saveState(st);
+      return st;
+    }
+  };
+})();
+
+// 扩展全局 Tracker.report(eventId, params)，自动注入 8 个公共属性并透传 wx.reportEvent
+if (typeof Tracker === 'object' && Tracker) {
+  const FIRST_SEEN_KEY = 'pf_v80_first_seen_ts';
+  let firstSeenTs = Number(localStorage.getItem(FIRST_SEEN_KEY) || '0');
+  if (!firstSeenTs) {
+    firstSeenTs = Date.now();
+    try { localStorage.setItem(FIRST_SEEN_KEY, String(firstSeenTs)); } catch {}
+  }
+  const v80Sid = 's_' + Math.floor(Date.now() / 1000).toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+
+  Tracker.report = function (eventId, params = {}) {
+    const adSt = AdManager.getState();
+    const dayAge = Math.max(0, Math.floor((Date.now() - firstSeenTs) / 86400000));
+    const payload = {
+      app_version: V80_REMOTE_AD_CONFIG.appVersion,
+      is_new_user: dayAge === 0 ? 1 : 0,
+      user_day_age: dayAge,
+      session_id: v80Sid,
+      ab_group: V80_REMOTE_AD_CONFIG.abGroup,
+      today_rv_count: adSt.todayRv,
+      today_int_count: adSt.todayInt,
+      active_buff_tier: AdManager.getActiveBuffTier(),
+      ...params
+    };
+    try {
+      if (window.wx && typeof window.wx.reportEvent === 'function') {
+        window.wx.reportEvent(eventId, payload);
+      }
+    } catch {}
+    if (typeof Tracker.track === 'function') {
+      Tracker.track(eventId, payload);
+    }
+    return payload;
+  };
+  Tracker.report('app_launch', { scene: 1001, from_share: window.location.search.includes('pk=') ? 1 : 0, share_code: '' });
+}

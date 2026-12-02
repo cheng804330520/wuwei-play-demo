@@ -2177,3 +2177,159 @@ body.low-fps-mode .conveyor-top-rail {
   color: #BE185D;
   background: #FCE7F3;
 }
+
+
+/* =====================================================================
+ * V80 提审上线总单：P0 Toast 置顶 + P1 3×2筛选网格 + 100dvh 锁底 + 24点抖动 + 别看错颜色双大键
+ * ===================================================================== */
+#uiToast.toast {
+  z-index: 99999 !important;
+  background: rgba(24, 18, 43, 0.96) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 10px 28px rgba(15, 10, 30, 0.42);
+}
+
+.lib-filter-bar {
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.lib-filter-btn {
+  width: 100%;
+  padding: 6px 8px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+#screenPlay.active,
+#screenSettle.active {
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+}
+
+#screenSettle .settle-actions {
+  flex-shrink: 0;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+@keyframes c24WrongShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  45% { transform: translateX(7px); }
+  70% { transform: translateX(-4px); }
+}
+
+.c24-slot.wrong-shake {
+  background: #FFE4E6 !important;
+  border-color: #E11D48 !important;
+  color: #BE123C !important;
+  animation: c24WrongShake 0.36s ease-in-out;
+}
+
+/* 《别看错颜色》左右超大拇指二选一按钮 + 连击倍率条 */
+.stroop-v80-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.stroop-rule-pill {
+  padding: 6px 16px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #FFFFFF;
+  background: #7C3AED;
+  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.28);
+}
+.stroop-rule-pill.meaning-mode {
+  background: #D97706;
+  box-shadow: 0 4px 12px rgba(217, 119, 6, 0.32);
+}
+.stroop-mult-bar {
+  width: 100%;
+  max-width: 268px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #5B21B6;
+}
+.stroop-mult-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: #EDE9FE;
+  overflow: hidden;
+}
+.stroop-mult-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #7C3AED 0%, #F59E0B 100%);
+  transition: width 0.14s ease-out;
+}
+.stroop-big-card {
+  width: 100%;
+  max-width: 288px;
+  min-height: 128px;
+  border-radius: 22px;
+  background: #FFFFFF;
+  border: 2.5px solid #EDE9FE;
+  box-shadow: var(--clay-shadow);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 64px;
+  font-weight: 900;
+  transition: transform 0.1s ease-out, border-color 0.12s, background 0.12s;
+}
+.stroop-big-card.flash-ok {
+  border-color: #10B981;
+  background: #ECFDF5;
+  transform: scale(1.03);
+}
+.stroop-big-card.flash-err {
+  border-color: #E11D48;
+  background: #FFF1F2;
+  animation: c24WrongShake 0.28s ease-in-out;
+}
+.stroop-bin-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 4px;
+}
+.stroop-bin-btn {
+  min-height: 86px;
+  border-radius: 20px;
+  border: 2.5px solid #E2D9F3;
+  background: #FFFFFF;
+  color: #1E1B4B;
+  font-size: 24px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 6px 0 #DDD6FE;
+  transition: transform 0.08s, border-color 0.12s, background 0.12s;
+}
+.stroop-bin-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #DDD6FE;
+}
+.stroop-bin-btn.hit-ok {
+  background: #DCFCE7;
+  border-color: #16A34A;
+  color: #166534;
+}
+.stroop-bin-btn.hit-err {
+  background: #FFE4E6;
+  border-color: #E11D48;
+  color: #9F1239;
+}
