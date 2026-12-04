@@ -723,7 +723,9 @@
         d.name = d.label;
       });
       var DIM_MAP = Object.fromEntries(DIMS.map((d) => [d.key, d]));
-      var DEFAULT_L6 = ["L1 \u5165\u95E8", "L2 \u6807\u51C6", "L3 \u8FDB\u9636", "L4 \u6311\u6218", "L5 \u9AD8\u9636", "L6 \u5927\u5E08"];
+      var MAX_LEVEL = 5;
+      var DEFAULT_LEVEL_IDX = 2;
+      var DEFAULT_L6 = ["L1 \u5165\u95E8", "L2 \u8FDB\u9636", "L3 \u6807\u51C6", "L4 \u56F0\u96BE", "L5 \u70BC\u72F1"];
       var FRAMEWORKS = [
         // 主场：反应力（含规范范例首推《气泡快戳》）
         {
@@ -1189,19 +1191,37 @@
           ALL_TAGS.push(item);
         });
       });
+      FRAMEWORKS.forEach((fw) => {
+        fw.tags.forEach((t) => {
+          if (Array.isArray(t.levels) && t.levels.length > 5) {
+            t.levels = [
+              t.levels[0],
+              t.levels[1],
+              t.levels[2],
+              t.levels[4].replace(/^L5/, "L4"),
+              t.levels[5].replace(/^L6/, "L5")
+            ];
+          }
+          const key = `${fw.id}:${t.tagId}`;
+          if (TAG_MAP[key]) {
+            TAG_MAP[key].levels = t.levels;
+          }
+        });
+      });
       var LEVEL_ECONOMY = [
         { baseCoin: 10, bestBonus: 10, targetScore: 60 },
         { baseCoin: 15, bestBonus: 12, targetScore: 75 },
         { baseCoin: 20, bestBonus: 15, targetScore: 90 },
         { baseCoin: 28, bestBonus: 20, targetScore: 105 },
-        { baseCoin: 38, bestBonus: 25, targetScore: 120 },
-        { baseCoin: 50, bestBonus: 30, targetScore: 135 }
+        { baseCoin: 38, bestBonus: 25, targetScore: 120 }
       ];
       function getFrameworksByDim(dimId) {
         if (!dimId || dimId === "all") return FRAMEWORKS.slice();
         return FRAMEWORKS.filter((fw) => fw.homeDim === dimId);
       }
       module.exports = {
+        MAX_LEVEL,
+        DEFAULT_LEVEL_IDX,
         PALETTE,
         DIMS,
         DIM_MAP,
@@ -1231,12 +1251,17 @@
       function createDefaultState() {
         const tags = {};
         ALL_TAGS.forEach((t) => {
-          tags[t.key] = { latestScore: null, bestNum: 0, bestLabel: "\u672A\u6D4B", unlockedLvl: 1 };
+          tags[t.key] = { latestScore: null, bestNum: 0, bestLabel: "\u672A\u6D4B", unlockedLvl: 3 };
         });
         return {
           schemaVersion: 82,
           firstLoginDate: getTodayStr(),
           coins: 0,
+          rankXp: 0,
+          threeDayLog: [],
+          // [{ date, bestSec, score }]
+          seenIntroGames: [],
+          schulteBestSec: null,
           assessment: { scores: {}, completed: false },
           tags,
           reduceMotion: false,
@@ -1286,7 +1311,7 @@
         }
         ensureTag(tagKey) {
           if (!this.state.tags[tagKey]) {
-            this.state.tags[tagKey] = { latestScore: null, bestNum: 0, bestLabel: "\u672A\u6D4B", unlockedLvl: 1 };
+            this.state.tags[tagKey] = { latestScore: null, bestNum: 0, bestLabel: "\u672A\u6D4B", unlockedLvl: 3 };
           }
           return this.state.tags[tagKey];
         }
@@ -1329,14 +1354,14 @@
             rec.bestNum = Math.max(rec.bestNum, rec.latestScore);
             rec.bestLabel = `L${levelIdx + 1} ${metricLabel}`;
           }
-          if (passed && levelIdx + 1 >= rec.unlockedLvl && rec.unlockedLvl < 6) {
+          if (passed && levelIdx + 1 >= rec.unlockedLvl && rec.unlockedLvl < 5) {
             rec.unlockedLvl = levelIdx + 2;
           }
           this.save();
           return isNewBest;
         }
         unlockDimUpToLevel(dimId, targetLvl) {
-          const lvl = Math.max(1, Math.min(6, Math.round(targetLvl || 1)));
+          const lvl = Math.max(1, Math.min(5, Math.round(targetLvl || 1)));
           ALL_TAGS.forEach((t) => {
             if (t.dim === dimId) {
               const rec = this.ensureTag(t.key);
@@ -1360,6 +1385,49 @@
           const vals = Object.values(this.state.assessment.scores);
           return vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0;
         }
+        getRankInfo() {
+          const TIERS = [
+            { name: "\u9752\u94DC", min: 0, max: 300, color: "#CD7F32" },
+            { name: "\u767D\u94F6", min: 300, max: 700, color: "#94A3B8" },
+            { name: "\u9EC4\u91D1", min: 700, max: 1300, color: "#F59E0B" },
+            { name: "\u94C2\u91D1", min: 1300, max: 2100, color: "#06B6D4" },
+            { name: "\u94BB\u77F3", min: 2100, max: 3200, color: "#8B5CF6" },
+            { name: "\u738B\u8005", min: 3200, max: 99999, color: "#EC4899" }
+          ];
+          const xp = this.state.rankXp || 0;
+          const t = TIERS.find((x) => xp < x.max) || TIERS[TIERS.length - 1];
+          return { name: t.name, xp, curInTier: xp - t.min, tierNeed: t.max - t.min, color: t.color };
+        }
+        addRankXp(delta) {
+          this.state.rankXp = Math.max(0, (this.state.rankXp || 0) + delta);
+          const today = getTodayStr();
+          if (!Array.isArray(this.state.threeDayLog)) this.state.threeDayLog = [];
+          if (!this.state.threeDayLog.find((x) => x.date === today)) {
+            this.state.threeDayLog.push({ date: today, done: true });
+            if (this.state.threeDayLog.length > 3) this.state.threeDayLog.shift();
+          }
+          this.save();
+          return this.getRankInfo();
+        }
+        hasSeenIntro(fwId) {
+          return Array.isArray(this.state.seenIntroGames) && this.state.seenIntroGames.includes(fwId);
+        }
+        markSeenIntro(fwId) {
+          if (!Array.isArray(this.state.seenIntroGames)) this.state.seenIntroGames = [];
+          if (!this.state.seenIntroGames.includes(fwId)) {
+            this.state.seenIntroGames.push(fwId);
+            this.save();
+          }
+        }
+        updateSchulteSec(sec) {
+          const prev = this.state.schulteBestSec;
+          const diff = typeof prev === "number" ? Number((prev - sec).toFixed(2)) : null;
+          if (prev === null || sec < prev) {
+            this.state.schulteBestSec = Number(sec.toFixed(2));
+            this.save();
+          }
+          return { prev, diff, best: this.state.schulteBestSec };
+        }
         addCoins(delta) {
           this.state.coins = Math.max(0, this.state.coins + delta);
           this.save();
@@ -1378,7 +1446,7 @@
         unlockAllForTest() {
           ALL_TAGS.forEach((t) => {
             const rec = this.ensureTag(t.key);
-            rec.unlockedLvl = 6;
+            rec.unlockedLvl = 5;
           });
           this.state.atlasUnlockedIds = Array.from({ length: 100 }, (_, i) => String(i + 1));
           this.state.coins = Math.max(this.state.coins, 999);
@@ -1839,6 +1907,7 @@
             } catch (e) {
               return null;
             }
+            if (!ctx) return null;
             let finalSink = ctx.destination;
             try {
               if (typeof ctx.createDynamicsCompressor === "function") {
@@ -2473,6 +2542,74 @@
     }
   });
 
+  // wuwei-minigame-v82/src/core/pkEngine.js
+  var require_pkEngine = __commonJS({
+    "wuwei-minigame-v82/src/core/pkEngine.js"(exports, module) {
+      "use strict";
+      var { FRAMEWORKS } = require_v82Registry();
+      function hashSeed(str) {
+        let h = 2166136261;
+        const s = String(str || "WUWEI");
+        for (let i = 0; i < s.length; i++) {
+          h ^= s.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return h >>> 0 || 1;
+      }
+      function makeSeededRng(seedStr) {
+        let s = hashSeed(seedStr);
+        return () => {
+          s = s * 1664525 + 1013904223 >>> 0;
+          return s / 4294967296;
+        };
+      }
+      function generatePkSeed() {
+        const chars = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+        let out = "";
+        for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
+        return out;
+      }
+      function buildPkLineup(seedStr, count = 3) {
+        const rng = makeSeededRng(seedStr);
+        const pool = FRAMEWORKS.slice().sort(() => rng() - 0.5);
+        const picked = [];
+        const usedDims = /* @__PURE__ */ new Set();
+        for (const fw of pool) {
+          if (picked.length >= count) break;
+          if (usedDims.has(fw.homeDim)) continue;
+          usedDims.add(fw.homeDim);
+          const tag = fw.tags[Math.floor(rng() * fw.tags.length)];
+          picked.push({
+            dim: fw.homeDim,
+            fwId: fw.id,
+            fwName: fw.name,
+            tagKey: `${fw.id}:${tag.tagId}`,
+            levelIdx: 2
+            // 默认 L3 标准档
+          });
+        }
+        return picked;
+      }
+      function createPkSession(seedStr, challengerName = "", challengerScore = null) {
+        const seed = seedStr || generatePkSeed();
+        return {
+          seed,
+          lineup: buildPkLineup(seed, 3),
+          idx: 0,
+          scores: [],
+          challengerName: challengerName || (challengerScore !== null ? "\u7FA4\u597D\u53CB" : ""),
+          challengerScore: typeof challengerScore === "number" ? challengerScore : null
+        };
+      }
+      module.exports = {
+        makeSeededRng,
+        generatePkSeed,
+        buildPkLineup,
+        createPkSession
+      };
+    }
+  });
+
   // wuwei-minigame-v82/src/core/timerManager.js
   var require_timerManager = __commonJS({
     "wuwei-minigame-v82/src/core/timerManager.js"(exports, module) {
@@ -2595,6 +2732,7 @@
       var toast = require_toast();
       var soundEngine = require_soundEngine();
       var { DIMS, FIXED_EVAL_LINEUP, TAG_MAP } = require_v82Registry();
+      var pkEngine = require_pkEngine();
       var HomeScene = class {
         constructor(sm) {
           this.sm = sm;
@@ -2603,6 +2741,16 @@
         }
         onEnter() {
           this.showSettings = false;
+        }
+        _startGroupPk(seedStr, challengerName, challengerScore) {
+          const pk = pkEngine.createPkSession(seedStr, challengerName, challengerScore);
+          const first = pk.lineup[0];
+          this.sm.switchTo("gameplay", {
+            mode: "pk",
+            pkSession: pk,
+            tagKey: first.tagKey,
+            levelIdx: first.levelIdx
+          });
         }
         _startAssessment() {
           const scores = storage.state.assessment.scores;
@@ -2709,6 +2857,35 @@
           drawText(ctx, "\u56FE\u9274\u753B\u518C \u203A", pad + cardW + 28, y + 31, { size: 16, bold: true, color: T.textMain });
           drawText(ctx, `\u5DF2\u6536\u96C6 ${storage.state.atlasUnlockedIds.length} / 100`, pad + cardW + 28, y + 57, { size: 12, color: T.textSub });
           this.hits.add(pad + cardW + 12, y, cardW, 86, () => this.sm.switchTo("atlas"));
+          y += 98;
+          const rank = storage.getRankInfo();
+          drawClayCard(ctx, pad, y, w, 46, { radius: 16, fill: T.cardBg });
+          drawText(ctx, `\u{1F3C5} ${rank.name}\u6BB5\u4F4D (${rank.xp} XP)`, pad + 14, y + 16, { size: 12, bold: true, color: rank.color });
+          drawText(ctx, "\u2694\uFE0F \u968F\u673A3\u9898\u7FA4PK \u2192", screen.width - pad - 14, y + 23, { size: 13, bold: true, color: T.primary, align: "right" });
+          this.hits.add(pad, y, w, 46, () => {
+            soundEngine.click();
+            this._startGroupPk();
+          });
+          if (tested === 0 && !this.showSettings) {
+            this.hits.clear();
+            ctx.save();
+            ctx.fillStyle = "rgba(18, 12, 38, 0.62)";
+            const ctaY = screen.navTop + 4 + 132;
+            ctx.fillRect(0, 0, screen.width, ctaY - 8);
+            ctx.fillRect(0, ctaY + 58, screen.width, screen.height - (ctaY + 58));
+            ctx.restore();
+            drawText(ctx, "\u{1F447} \u7B2C\u4E00\u6B65\uFF1A\u5148\u82B1 30 \u79D2\u6D4B\u51FA\u4F60\u7684\u7B2C\u4E00\u9879\u5927\u8111\u5F3A\u9879\uFF01", screen.width / 2, ctaY - 24, {
+              size: 13,
+              bold: true,
+              color: "#FFD43B",
+              align: "center"
+            });
+            drawButton(ctx, pad + 18, ctaY, w - 36, 50, cta, { bg: T.yellow, fontSize: 16 });
+            this.hits.add(pad + 18, ctaY, w - 36, 50, () => {
+              soundEngine.click();
+              this._startAssessment();
+            });
+          }
           drawText(ctx, "\u9002\u9F84 8+ \xB7 \u5A31\u4E50\u8BAD\u7EC3\u7ED3\u679C\uFF0C\u4E0D\u6784\u6210\u533B\u5B66\u8BC4\u4F30", screen.width / 2, screen.height - screen.safeBottom - 16, {
             size: 11,
             color: T.textMute,
@@ -2930,12 +3107,12 @@
           this.hits = new HitAreaManager();
           this.fw = null;
           this.tagId = "main";
-          this.levelIdx = 0;
+          this.levelIdx = 2;
         }
         onEnter(params) {
           this.fw = FW_MAP[params.fwId] || Object.values(FW_MAP)[0];
           this.tagId = params.tagId || this.fw.tags[0].tagId;
-          this.levelIdx = 0;
+          this.levelIdx = 2;
         }
         render(ctx, screen) {
           this.hits.clear();
@@ -2980,7 +3157,7 @@
               });
               this.hits.add(tx, ty, tw, th, () => {
                 this.tagId = t.tagId;
-                this.levelIdx = 0;
+                this.levelIdx = 2;
               });
             });
             const rows = Math.ceil(this.fw.tags.length / cols);
@@ -3007,7 +3184,7 @@
           const passActive = Date.now() < (storage.state.daily.passExpireTs || 0);
           const lw = (w - 36 - 16) / 3;
           const lh = 56;
-          const levels = tag.levels || ["L1 \u5165\u95E8", "L2 \u6807\u51C6", "L3 \u8FDB\u9636", "L4 \u6311\u6218", "L5 \u9AD8\u9636", "L6 \u5927\u5E08"];
+          const levels = (tag.levels || ["L1 \u5165\u95E8", "L2 \u8FDB\u9636", "L3 \u6807\u51C6", "L4 \u56F0\u96BE", "L5 \u70BC\u72F1"]).slice(0, 5);
           levels.forEach((lvLabel, idx) => {
             const isUnlocked = idx + 1 <= rec.unlockedLvl || idx >= 3 && passActive;
             const isSel = this.levelIdx === idx;
@@ -3016,7 +3193,7 @@
             drawClayCard(ctx, lx, ly, lw, lh, {
               radius: 14,
               fill: isSel ? T.cardSoft : isUnlocked ? T.tileBg : T.stageBg,
-              stroke: isSel ? T.primary : "#EAE4F8",
+              stroke: isSel ? T.primary : T.border,
               lineWidth: isSel ? 2.2 : 1,
               shadow: false
             });
@@ -3567,8 +3744,8 @@
             { cups: 3, swaps: 7, ms: 380, rounds: 3 },
             { cups: 4, swaps: 8, ms: 350, rounds: 3 },
             { cups: 4, swaps: 10, ms: 290, rounds: 4 },
-            { cups: 5, swaps: 10, ms: 270, rounds: 4 },
-            { cups: 5, swaps: 12, ms: 235, rounds: 4 }
+            { cups: 5, swaps: 14, ms: 220, rounds: 4 },
+            { cups: 5, swaps: 16, ms: 195, rounds: 4 }
           ];
           this.cfg = cfgs[this.levelIdx];
           this.round = 0;
@@ -4025,8 +4202,8 @@
       var MemoryGridGame = class extends BaseGame {
         init() {
           this.customDuration = 45;
-          this.gridN = this.levelIdx <= 0 ? 3 : this.levelIdx <= 2 ? 4 : 5;
-          this.seqLen = Math.min(8, 3 + this.levelIdx);
+          this.gridN = [3, 4, 4, 5, 5][Math.min(4, this.levelIdx)];
+          this.seqLen = [5, 8, 11, 16, 22][Math.min(4, this.levelIdx)];
           this.swiping = false;
           this.cellRects = [];
           this.errCell = -1;
@@ -4034,6 +4211,15 @@
           this._startSeq();
         }
         _genAdjacentPath(n, len) {
+          let best = [];
+          for (let tries = 0; tries < 25; tries++) {
+            const curPath = this._genOnePath(n, len);
+            if (curPath.length > best.length) best = curPath;
+            if (best.length >= len) break;
+          }
+          return best;
+        }
+        _genOnePath(n, len) {
           const start = Math.floor(Math.random() * (n * n));
           const path = [start];
           const visited = /* @__PURE__ */ new Set([start]);
@@ -4084,13 +4270,13 @@
                 timerManager.setTimeout(() => {
                   this.activeStep = step;
                   soundEngine.click();
-                }, step * 520);
+                }, step * (this.seq.length >= 14 ? 320 : 460));
               }
             });
             timerManager.setTimeout(() => {
               this.showing = false;
               this.activeStep = -1;
-            }, this.seq.length * 520 + 260);
+            }, this.seq.length * (this.seq.length >= 14 ? 320 : 460) + 260);
           }
         }
         applyAid() {
@@ -4107,7 +4293,7 @@
             if (this.picked.length >= this.seq.length) {
               this.swiping = false;
               soundEngine.roundClear();
-              this.seqLen = Math.min(8, this.seqLen + 1);
+              this.seqLen = Math.min(this.gridN * this.gridN - 1, this.seqLen + 2);
               if (this.seqLen >= 5 && this.gridN < 4) this.gridN = 4;
               this.setFeedback(this.tagId === "instant" ? `\u{1F525} \u5168\u6293\u9F50\uFF01\u5347\u6863\u81F3 ${this.seqLen} \u53EA\u5730\u9F20` : `\u{1F525} \u6293\u83B7\u6210\u529F\uFF01\u5347\u6863\u81F3 ${this.seqLen} \u6B65\u8FFD\u7F09`, T.success, 900);
               timerManager.setTimeout(() => this._startSeq(), 450);
@@ -4398,8 +4584,8 @@
             { durSec: 24, count: 6, colors: ["blue"] },
             { durSec: 25, count: 6, colors: ["blue"] },
             { durSec: 26, count: 6, colors: ["blue", "yellow"] },
-            { durSec: 28, count: 7, colors: ["blue", "yellow", "green"] },
-            { durSec: 30, count: 7, colors: ["blue", "yellow", "green"] }
+            { durSec: 28, count: 8, colors: ["blue", "yellow", "green"] },
+            { durSec: 30, count: 9, colors: ["blue", "yellow", "green"] }
           ];
           this.cfg = cfgs[this.levelIdx];
           this.customDuration = this.cfg.durSec;
@@ -4635,7 +4821,7 @@
           const slow = Date.now() < this.slowUntil ? 0.55 : 1;
           this.spawnTimer += dt;
           const maxItems = this.levelIdx === 0 ? 1 : this.levelIdx >= 4 ? 3 : 2;
-          const dynFallSec = Math.max(1.85, 2.95 - this.levelIdx * 0.22);
+          const dynFallSec = Math.max(1.35, 2.85 - this.levelIdx * 0.36);
           if (this.spawnTimer >= this.cfg.spawnSec && this.items.length < maxItems) {
             this.spawnTimer = 0;
             this._spawnOne();
@@ -5183,8 +5369,16 @@
       };
       var SeqGridGame = class extends BaseGame {
         init() {
-          this.customDuration = 45;
-          this.gridN = this.levelIdx <= 0 ? 3 : this.levelIdx <= 1 ? 4 : 5;
+          this.usesInternalTimer = true;
+          this.gridN = [3, 4, 5, 5, 6][Math.min(4, this.levelIdx)];
+          this.phase = "ready";
+          this.countdownVal = 3;
+          this.countdownAcc = 0;
+          this.elapsedSec = 0;
+          this.flashIdx = -1;
+          this.flashUntil = 0;
+          this.errIdx = -1;
+          this.errUntil = 0;
           this.guideSteps = 0;
           this._buildBoard();
         }
@@ -5197,6 +5391,7 @@
               this.order.push(String(i));
               this.order.push(String.fromCharCode(64 + i));
             }
+            if (this.order.length < total) this.order.push(String(pairs + 1));
           } else if (this.tagId === "rev") {
             this.order = Array.from({ length: total }, (_, i) => String(total - i));
           } else {
@@ -5205,56 +5400,101 @@
           this.items = this.order.slice().sort(() => Math.random() - 0.5);
           this.idx = 0;
         }
+        getDisplayTimeLeft() {
+          return this.phase === "playing" ? this.elapsedSec : 0;
+        }
+        shouldPauseGlobalTimer() {
+          return true;
+        }
         applyAid() {
           this.guideSteps = 3;
-          if (this.onAddTime) this.onAddTime(10);
-          this.setFeedback("\u9AD8\u4EAE 3 \u6B65 +10\u79D2\uFF01", T.success, 1e3);
+          this.setFeedback("\u9AD8\u4EAE\u5F15\u5BFC 3 \u6B65\uFF01", T.success, 1e3);
+        }
+        update(dt) {
+          if (this.phase === "countdown") {
+            this.countdownAcc += dt;
+            if (this.countdownAcc >= 0.72) {
+              this.countdownAcc = 0;
+              this.countdownVal -= 1;
+              if (this.countdownVal <= 0) {
+                this.phase = "playing";
+                this.elapsedSec = 0;
+              }
+            }
+          } else if (this.phase === "playing") {
+            this.elapsedSec += dt;
+          }
         }
         render(ctx, area) {
           this.hits.clear();
           drawClayCard(ctx, area.x, area.y, area.w, area.h, { radius: 24, fill: T.cardBg });
+          const timerTxt = this.phase === "playing" ? `${this.elapsedSec.toFixed(2)}s` : this.phase === "countdown" ? `\u5012\u8BA1\u65F6 ${this.countdownVal}` : "0.00s";
+          drawText(ctx, timerTxt, area.x + area.w / 2, area.y + 26, { size: 28, bold: true, color: T.primary, align: "center" });
           const nextLbl = this.order[this.idx] || "";
-          drawText(ctx, `\u4E0B\u4E00\u4E2A\u70B9\u51FB\uFF1A\u300C${nextLbl}\u300D\uFF08${this.idx}/${this.order.length}\uFF09`, area.x + area.w / 2, area.y + 26, { size: 15, bold: true, color: T.primary, align: "center" });
-          const box = Math.min(area.w - 28, area.h - 66);
+          const subTip = this.phase === "ready" ? `L${this.levelIdx + 1}\uFF08${this.gridN}\xD7${this.gridN}\uFF09\xB7 \u5F00\u5C40\u524D\u76D6\u724C\u9632\u80CC\u56FE` : this.phase === "countdown" ? "\u51C6\u5907\u63ED\u724C\uFF0C\u770B\u6E05 1 \u7684\u4F4D\u7F6E\uFF01" : `\u8FDB\u884C\u4E2D\uFF08\u8BF7\u70B9 ${nextLbl}\uFF09\xB7 \u70B9\u5BF9\u77AC\u95EA\u540E\u6062\u590D\u539F\u6837`;
+          drawText(ctx, subTip, area.x + area.w / 2, area.y + 52, { size: 12, bold: true, color: T.textSub, align: "center" });
+          const box = Math.min(area.w - 24, area.h - (this.phase === "ready" ? 132 : 82));
           const sx = area.x + (area.w - box) / 2;
-          const sy = area.y + 50;
+          const sy = area.y + 68;
           const cell = box / this.gridN;
+          const now = Date.now();
+          const NUM_COLORS = T.isDark ? ["#F3EEFF", "#FBBF24"] : ["#1E3A8A", "#991B1B"];
           this.items.forEach((lbl, i) => {
             const x = sx + i % this.gridN * cell;
             const y = sy + Math.floor(i / this.gridN) * cell;
-            const orderPos = this.order.indexOf(lbl);
-            const done = orderPos < this.idx;
-            const guide = this.guideSteps > 0 && lbl === nextLbl;
+            const isFlashOk = this.flashIdx === i && now < this.flashUntil;
+            const isErr = this.errIdx === i && now < this.errUntil;
+            const isGuide = this.phase === "playing" && this.guideSteps > 0 && lbl === nextLbl;
+            const tileFill = isFlashOk ? "#22C55E" : isErr ? T.dangerBg : isGuide ? T.warnBg : T.isDark ? T.tileBg : "#FFFDF5";
             drawClayCard(ctx, x + 3, y + 3, cell - 6, cell - 6, {
-              radius: 12,
-              fill: done ? T.successBg : guide ? T.warnBg : T.tileBg,
-              stroke: done ? T.success : guide ? "#F59E0B" : T.border,
+              radius: this.gridN >= 6 ? 8 : 12,
+              fill: tileFill,
+              stroke: isFlashOk ? "#16A34A" : isErr ? T.danger : isGuide ? "#F59E0B" : T.border,
+              lineWidth: isFlashOk || isGuide ? 2.5 : 1.5,
               shadow: false
             });
-            drawText(ctx, lbl, x + cell / 2, y + cell / 2, { size: this.gridN >= 5 ? 18 : 22, bold: true, color: done ? T.success : T.textMain, align: "center" });
-            if (!done) {
+            if (this.phase === "playing") {
+              const fontSize = this.gridN >= 6 ? 17 : this.gridN === 5 ? 21 : this.gridN === 4 ? 26 : 30;
+              drawText(ctx, lbl, x + cell / 2, y + cell / 2, {
+                size: fontSize,
+                bold: true,
+                color: isFlashOk ? "#FFFFFF" : NUM_COLORS[(i + this.gridN) % 2],
+                align: "center"
+              });
               this.hits.add(x, y, cell, cell, () => {
                 if (lbl === nextLbl) {
+                  this.flashIdx = i;
+                  this.flashUntil = Date.now() + 180;
                   this.idx++;
                   if (this.guideSteps > 0) this.guideSteps--;
                   this.addScore(10);
-                  this.metricLabel = `\u8FDE\u70B9 ${this.correct} \u683C`;
                   if (this.idx >= this.order.length) {
-                    this.addScore(30);
-                    if (this.gridN < 5) {
-                      this.gridN += 1;
-                      this.setFeedback(`\u{1F525} \u8FC7\u76D8\u5347\u6863\uFF01\u8FDB\u5165 ${this.gridN}\xD7${this.gridN}`, T.success, 1100);
-                    } else {
-                      this.setFeedback("\u{1F525} \u6EE1\u5206\u6E05\u76D8\uFF01\u7EE7\u7EED\u6311\u6218 5\xD75", T.success, 900);
-                    }
-                    this._buildBoard();
+                    const sec = Number(this.elapsedSec.toFixed(2));
+                    this.metricLabel = `\u7528\u65F6 ${sec} \u79D2`;
+                    this.extraSec = sec;
+                    if (this.onFinish) this.onFinish("clear");
                   }
                 } else {
+                  this.errIdx = i;
+                  this.errUntil = Date.now() + 220;
                   this.recordError(`\u73B0\u5728\u8BE5\u70B9 ${nextLbl}`);
                 }
               });
             }
           });
+          if (this.phase === "countdown") {
+            drawClayCard(ctx, area.x + area.w / 2 - 46, sy + box / 2 - 46, 92, 92, { radius: 46, fill: T.primary });
+            drawText(ctx, String(this.countdownVal), area.x + area.w / 2, sy + box / 2, { size: 48, bold: true, color: "#FFFFFF", align: "center" });
+          }
+          if (this.phase === "ready") {
+            const btnY = area.y + area.h - 56;
+            drawButton(ctx, area.x + 28, btnY, area.w - 56, 46, "\u5F00\u59CB\u6311\u6218\uFF083-2-1 \u63ED\u724C\uFF09 \u2192", { bg: T.yellow, fontSize: 15 });
+            this.hits.add(area.x + 28, btnY, area.w - 56, 46, () => {
+              this.phase = "countdown";
+              this.countdownVal = 3;
+              this.countdownAcc = 0;
+            });
+          }
         }
       };
       module.exports = { Card24Game, SeqGridGame };
@@ -5302,7 +5542,7 @@
       "use strict";
       var PlacementTracker = class {
         constructor(startTier = 1) {
-          this.tier = Math.max(1, Math.min(6, startTier));
+          this.tier = Math.max(1, Math.min(5, startTier));
           this.peakTier = this.tier;
           this.streakOk = 0;
           this.streakErr = 0;
@@ -5311,7 +5551,7 @@
         onCorrect() {
           this.streakOk += 1;
           this.streakErr = 0;
-          if (this.streakOk >= 3 && this.tier < 6) {
+          if (this.streakOk >= 3 && this.tier < 5) {
             this.streakOk = 0;
             this.tier += 1;
             this.peakTier = Math.max(this.peakTier, this.tier);
@@ -5334,7 +5574,7 @@
         // 根据最终档位与标准化分数，算出直通解锁档位（1..6）
         computePlacementLevel(normalizedScore) {
           const scoreTier = normalizedScore >= 90 ? 5 : normalizedScore >= 75 ? 4 : normalizedScore >= 58 ? 3 : normalizedScore >= 38 ? 2 : 1;
-          return Math.max(1, Math.min(6, Math.round((this.tier + scoreTier) / 2)));
+          return Math.max(1, Math.min(5, Math.round((this.tier + scoreTier) / 2)));
         }
       };
       module.exports = { PlacementTracker };
@@ -5363,6 +5603,8 @@
           this.paused = false;
           this.showHelp = false;
           this.confirmExit = false;
+          this.pkSession = null;
+          this.showIntro = false;
         }
         onEnter(params) {
           this.mode = params.mode || "free_play";
@@ -5370,16 +5612,36 @@
           this.tagKey = params.tagKey || "find_diff:emoji";
           this.tag = TAG_MAP[this.tagKey] || Object.values(TAG_MAP)[0];
           this.dim = DIM_MAP[this.tag.dim] || { name: "\u8111\u529B" };
-          this.levelIdx = Math.max(0, Math.min(5, params.levelIdx || 0));
+          this.levelIdx = Math.max(0, Math.min(4, params.levelIdx || 0));
           this.placement = this.mode === "assessment" ? new PlacementTracker(this.levelIdx + 1) : null;
           this.targetScore = LEVEL_ECONOMY[this.levelIdx] && LEVEL_ECONOMY[this.levelIdx].targetScore || 75;
           this.score = 0;
           this.paused = false;
           this.showHelp = false;
           this.confirmExit = false;
+          this.pkSession = params.pkSession || null;
+          this.showIntro = !storage.hasSeenIntro(this.tag.fwId);
           this.usedAdAid = false;
           this.aidUsedCount = 0;
           this.lastCdSec = -1;
+          this.startTs = Date.now();
+          this.gameInst = null;
+          this.timeLeft = 35;
+          this.totalDuration = 35;
+          const CALM_FWS = ["tujian_quiz", "memory_grid", "reverse_span", "card_match", "card_24"];
+          soundEngine.setScene(CALM_FWS.includes(this.tag.fwId) ? "calm" : "fast");
+          if (!this.showIntro) {
+            this._mountGame();
+          }
+          tracker.report("game_round_start", {
+            game_id: this.tag.fwId,
+            dim_name: this.dim.name,
+            level: `L${this.levelIdx + 1}`,
+            entry_source: this.mode
+          });
+        }
+        _mountGame() {
+          if (this.gameInst) return;
           this.startTs = Date.now();
           this.gameInst = createGameInstance(this.tag.fwId, {
             tag: this.tag,
@@ -5395,16 +5657,8 @@
             placement: this.placement,
             onRequestAd: ({ placementId, rewardType, onReward }) => this._triggerInGameAd(placementId, rewardType, onReward)
           });
-          const CALM_FWS = ["tujian_quiz", "memory_grid", "reverse_span", "card_match", "card_24"];
-          soundEngine.setScene(CALM_FWS.includes(this.tag.fwId) ? "calm" : "fast");
           this.timeLeft = this.gameInst.customDuration || 35;
           this.totalDuration = this.timeLeft;
-          tracker.report("game_round_start", {
-            game_id: this.tag.fwId,
-            dim_name: this.dim.name,
-            level: `L${this.levelIdx + 1}`,
-            entry_source: this.mode
-          });
         }
         onExit() {
           if (this.gameInst) {
@@ -5466,7 +5720,12 @@
             storage.state.daily.freePlayRounds += 1;
             storage.save();
           }
+          if (this.mode === "pk" && this.pkSession) {
+            this.pkSession.scores.push(normalizedScore);
+          }
           this.sm.switchTo("settle", {
+            pkSession: this.pkSession,
+            extraSec: this.gameInst && this.gameInst.extraSec,
             mode: this.mode,
             assessmentIdx: this.assessmentIdx,
             tagKey: this.tag.key,
@@ -5481,7 +5740,7 @@
           });
         }
         update(dt) {
-          if (this.paused || this.showHelp || this.confirmExit || !this.gameInst) return;
+          if (this.paused || this.showHelp || this.confirmExit || this.showIntro || !this.gameInst) return;
           if (!this.gameInst.usesInternalTimer && !(this.gameInst.shouldPauseGlobalTimer && this.gameInst.shouldPauseGlobalTimer())) {
             this.timeLeft = Math.max(0, this.timeLeft - dt);
             const secCeil = Math.ceil(this.timeLeft);
@@ -5579,7 +5838,8 @@
               this.paused = true;
             });
           }
-          if (this.confirmExit) this._renderExitConfirmModal(ctx, screen);
+          if (this.showIntro) this._renderIntroModal(ctx, screen);
+          else if (this.confirmExit) this._renderExitConfirmModal(ctx, screen);
           else if (this.paused) this._renderPauseModal(ctx, screen);
           else if (this.showHelp) this._renderHelpModal(ctx, screen);
         }
@@ -5603,6 +5863,31 @@ ${this.tag.demoDesc || this.tag.ruleSubText}`, screen.width / 2, my + 82, mw - 4
           this.hits.add(mx + 28, my + 144, mw - 56, 44, () => {
             soundEngine.click();
             this.showHelp = false;
+          });
+        }
+        _renderIntroModal(ctx, screen) {
+          this.hits.clear();
+          ctx.save();
+          ctx.fillStyle = T.modalBackdrop;
+          ctx.fillRect(0, 0, screen.width, screen.height);
+          ctx.restore();
+          const mw = screen.width - 52, mh = 228, mx = 26, my = (screen.height - mh) / 2;
+          drawClayCard(ctx, mx, my, mw, mh, { radius: 26, fill: T.cardBg });
+          drawText(ctx, `${this.tag.fwIcon || "\u{1F3AF}"} ${this.tag.fwName} \xB7 \u76EE\u6807\u8BF4\u660E`, screen.width / 2, my + 38, { size: 18, bold: true, color: T.primary, align: "center" });
+          drawWrappedText(ctx, `${this.tag.goalText}
+${this.tag.ruleSubText}`, screen.width / 2, my + 92, mw - 44, 24, {
+            size: 14,
+            bold: true,
+            color: T.textMain,
+            align: "center",
+            maxLines: 3
+          });
+          drawButton(ctx, mx + 24, my + 158, mw - 48, 48, "\u660E\u767D\u4E86\uFF0C\u5F00\u59CB\u6311\u6218\uFF01 \u2192", { bg: T.yellow, fontSize: 16 });
+          this.hits.add(mx + 24, my + 158, mw - 48, 48, () => {
+            soundEngine.click();
+            storage.markSeenIntro(this.tag.fwId);
+            this.showIntro = false;
+            this._mountGame();
           });
         }
         _renderExitConfirmModal(ctx, screen) {
@@ -5649,7 +5934,7 @@ ${this.tag.demoDesc || this.tag.ruleSubText}`, screen.width / 2, my + 82, mw - 4
           });
         }
         handleTouch(type, pt) {
-          if (this.paused || this.showHelp || this.confirmExit) {
+          if (this.paused || this.showHelp || this.confirmExit || this.showIntro) {
             if (type === "end") this.hits.dispatch(pt);
             return;
           }
@@ -5671,6 +5956,8 @@ ${this.tag.demoDesc || this.tag.ruleSubText}`, screen.width / 2, my + 82, mw - 4
       var tracker = require_tracker();
       var adManager = require_adManager();
       var toast = require_toast();
+      var wxAdapter = require_wxAdapter();
+      var soundEngine = require_soundEngine();
       var { TAG_MAP, LEVEL_ECONOMY, FIXED_EVAL_LINEUP } = require_v82Registry();
       var SettleScene = class {
         constructor(sm) {
@@ -5686,6 +5973,9 @@ ${this.tag.demoDesc || this.tag.ruleSubText}`, screen.width / 2, my + 82, mw - 4
           let coins = eco.baseCoin + (params.isNewBest ? eco.bestBonus : 0);
           if (storage.getActiveBuffTier() > 0) coins *= 2;
           this.coinsEarned = coins;
+          this.xpEarned = 100 + (params.isNewBest ? 50 : 0);
+          this.rankInfo = storage.addRankXp(this.xpEarned);
+          this.schulteStat = typeof params.extraSec === "number" ? storage.updateSchulteSec(params.extraSec) : null;
           const bal = storage.addCoins(coins);
           tracker.report("currency_change", { delta: coins, balance_after: bal, reason: storage.getActiveBuffTier() > 0 ? "tier_buff_x2" : "round_clear" });
         }
@@ -5694,12 +5984,40 @@ ${this.tag.demoDesc || this.tag.ruleSubText}`, screen.width / 2, my + 82, mw - 4
           const pad = 16, w = screen.width - pad * 2, y = screen.navTop + 20;
           drawClayCard(ctx, pad, y, w, 278, { radius: 26, fill: T.cardBg });
           drawText(ctx, `${this.tag.fullTitle} \xB7 \u672C\u5C40\u7ED3\u7B97`, screen.width / 2, y + 36, { size: 15, bold: true, color: T.textSub, align: "center" });
-          drawText(ctx, `${this.params.normalizedScore} \u5206`, screen.width / 2, y + 98, { size: 50, bold: true, color: T.primary, align: "center" });
+          const heroNum = this.schulteStat ? `${this.params.extraSec.toFixed(2)} \u79D2` : `${this.params.normalizedScore} \u5206`;
+          drawText(ctx, heroNum, screen.width / 2, y + 94, { size: 46, bold: true, color: T.primary, align: "center" });
           const baseTarget = this.params.targetScore || 60;
           drawText(ctx, `\u5C40\u5185 ${this.params.score} \u5206 / \u6EE1\u5206\u7EBF ${baseTarget} \u2192 \u6298\u7B97\u8111\u529B ${this.params.normalizedScore} \u5206`, screen.width / 2, y + 144, { size: 12, color: T.textSub, align: "center", maxWidth: w - 28 });
-          const rankStr = this.params.placementLevel ? `\u{1F3C6} \u5929\u68AF\u5B9A\u7EA7\uFF1A\u672C\u7EF4\u76F4\u901A L${this.params.placementLevel} \u6863\uFF01 \xB7 \u7075\u611F\u5E01 +${this.coinsEarned}` : `${this.params.metricLabel} \xB7 \u7075\u611F\u5E01 +${this.coinsEarned}`;
+          const fasterTxt = this.schulteStat && this.schulteStat.diff > 0 ? `\u6BD4\u4E0A\u6B21\u5FEB ${this.schulteStat.diff} \u79D2\uFF01` : "";
+          const daysDone = (storage.state.threeDayLog || []).length;
+          const coinNeed = Math.max(0, 60 - storage.state.coins % 60);
+          const rankStr = this.params.placementLevel ? `\u{1F3C6} \u5B9A\u7EA7\u76F4\u901A L${this.params.placementLevel} \xB7 ${this.rankInfo.name} +${this.xpEarned}XP` : `${fasterTxt || this.params.metricLabel} \xB7 \u{1F3C5}${this.rankInfo.name} +${this.xpEarned}XP \xB7 \u4E09\u65E5\u6253\u5361 ${daysDone}/3`;
+          drawText(ctx, `\u7075\u611F\u5E01 ${storage.state.coins}\uFF08\u518D\u8D5A ${coinNeed} \u5E01\u89E3\u9501 1 \u5F20\u56FE\u9274\uFF09`, screen.width / 2, y + 190, { size: 11, color: T.textSub, align: "center" });
           drawText(ctx, rankStr, screen.width / 2, y + 170, { size: 13, bold: true, color: T.warnText, align: "center", maxWidth: w - 24 });
-          if (this.params.mode === "assessment") {
+          if (this.params.mode === "pk" && this.params.pkSession) {
+            const pk = this.params.pkSession;
+            const nextPkIdx = pk.idx + 1;
+            const isPkDone = nextPkIdx >= pk.lineup.length;
+            const avgPk = pk.scores.length ? Math.round(pk.scores.reduce((a, b) => a + b, 0) / pk.scores.length) : this.params.normalizedScore;
+            const pkBtnLabel = isPkDone ? `\u2694\uFE0F \u53D1\u5230\u5FAE\u4FE1\u7FA4\u4E0B\u6218\u4E66\uFF08\u603B\u5206 ${avgPk}\uFF09` : `\u8FDB\u5165\u7FA4 PK \u7B2C ${nextPkIdx + 1}/3 \u9898 \u2192`;
+            drawButton(ctx, pad, by, w, 50, pkBtnLabel, { bg: T.yellow, fontSize: 15 });
+            this.hits.add(pad, by, w, 50, () => {
+              soundEngine.click();
+              if (!isPkDone) {
+                pk.idx = nextPkIdx;
+                const nxt = pk.lineup[nextPkIdx];
+                this.sm.switchTo("gameplay", { mode: "pk", pkSession: pk, tagKey: nxt.tagKey, levelIdx: nxt.levelIdx });
+              } else {
+                const cmd = `\u3010\u4E94\u7EF4\u7FA4\u6218\u4E66 #${pk.seed}\u3011\u6211\u521A\u5728\u968F\u673A3\u9898\u8054\u6D4B\u6253\u51FA ${avgPk} \u5206\uFF08${this.rankInfo.name}\u6BB5\u4F4D\uFF09\uFF0C\u6562\u70B9\u8FDB\u6765\u6253\u5B8C\u5168\u4E00\u6837\u76843\u9898\u6BD4\u9AD8\u4E0B\u5417\uFF1F`;
+                wxAdapter.copyClipboard(cmd);
+                wxAdapter.shareAppMessage(cmd, "", `pk_seed=${pk.seed}&score=${avgPk}`);
+                toast.show("\u2705 \u7FA4\u540C\u9898\u6218\u4E66\u5DF2\u751F\u6210\u5E76\u590D\u5236\uFF0C\u8F6C\u53D1\u5230\u5FAE\u4FE1\u7FA4\u5373\u53EF\u6BD4\u62FC\uFF01", 2500);
+              }
+            });
+            by += 62;
+            drawButton(ctx, pad, by, w, 44, "\u56DE\u9996\u9875", { bg: T.cardBg, stroke: T.border, color: T.primary, fontSize: 14 });
+            this.hits.add(pad, by, w, 44, () => this.sm.switchTo("home"));
+          } else if (this.params.mode === "assessment") {
             const nextIdx = this.params.assessmentIdx + 1;
             const hint = nextIdx < FIXED_EVAL_LINEUP.length ? `\u4E0B\u4E00\u5173\u9884\u544A\uFF1A${(TAG_MAP[FIXED_EVAL_LINEUP[nextIdx].tagKey] || {}).fwName || "\u4E0B\u4E00\u7EF4"} \xB7 \u6210\u7EE9\u5DF2\u81EA\u52A8\u5B58\u6863` : "\u5168\u90E8 5 \u7EF4\u5DF2\u6D4B\u5B8C \xB7 \u6210\u7EE9\u5DF2\u81EA\u52A8\u5B58\u6863";
             drawClayCard(ctx, pad + 14, y + 204, w - 28, 36, { radius: 14, fill: T.cardSoft, shadow: false });
@@ -5722,7 +6040,30 @@ ${this.tag.demoDesc || this.tag.ruleSubText}`, screen.width / 2, my + 82, mw - 4
             });
           }
           by += 58;
-          if (this.params.mode === "assessment") {
+          if (this.params.mode === "pk" && this.params.pkSession) {
+            const pk = this.params.pkSession;
+            const nextPkIdx = pk.idx + 1;
+            const isPkDone = nextPkIdx >= pk.lineup.length;
+            const avgPk = pk.scores.length ? Math.round(pk.scores.reduce((a, b) => a + b, 0) / pk.scores.length) : this.params.normalizedScore;
+            const pkBtnLabel = isPkDone ? `\u2694\uFE0F \u53D1\u5230\u5FAE\u4FE1\u7FA4\u4E0B\u6218\u4E66\uFF08\u603B\u5206 ${avgPk}\uFF09` : `\u8FDB\u5165\u7FA4 PK \u7B2C ${nextPkIdx + 1}/3 \u9898 \u2192`;
+            drawButton(ctx, pad, by, w, 50, pkBtnLabel, { bg: T.yellow, fontSize: 15 });
+            this.hits.add(pad, by, w, 50, () => {
+              soundEngine.click();
+              if (!isPkDone) {
+                pk.idx = nextPkIdx;
+                const nxt = pk.lineup[nextPkIdx];
+                this.sm.switchTo("gameplay", { mode: "pk", pkSession: pk, tagKey: nxt.tagKey, levelIdx: nxt.levelIdx });
+              } else {
+                const cmd = `\u3010\u4E94\u7EF4\u7FA4\u6218\u4E66 #${pk.seed}\u3011\u6211\u521A\u5728\u968F\u673A3\u9898\u8054\u6D4B\u6253\u51FA ${avgPk} \u5206\uFF08${this.rankInfo.name}\u6BB5\u4F4D\uFF09\uFF0C\u6562\u70B9\u8FDB\u6765\u6253\u5B8C\u5168\u4E00\u6837\u76843\u9898\u6BD4\u9AD8\u4E0B\u5417\uFF1F`;
+                wxAdapter.copyClipboard(cmd);
+                wxAdapter.shareAppMessage(cmd, "", `pk_seed=${pk.seed}&score=${avgPk}`);
+                toast.show("\u2705 \u7FA4\u540C\u9898\u6218\u4E66\u5DF2\u751F\u6210\u5E76\u590D\u5236\uFF0C\u8F6C\u53D1\u5230\u5FAE\u4FE1\u7FA4\u5373\u53EF\u6BD4\u62FC\uFF01", 2500);
+              }
+            });
+            by += 62;
+            drawButton(ctx, pad, by, w, 44, "\u56DE\u9996\u9875", { bg: T.cardBg, stroke: T.border, color: T.primary, fontSize: 14 });
+            this.hits.add(pad, by, w, 44, () => this.sm.switchTo("home"));
+          } else if (this.params.mode === "assessment") {
             const nextIdx = this.params.assessmentIdx + 1;
             const isDone = nextIdx >= FIXED_EVAL_LINEUP.length;
             drawButton(ctx, pad, by, w, 50, isDone ? "\u67E5\u770B\u5B8C\u6574\u4E94\u7EF4\u62A5\u544A \u2192" : `\u8FDB\u5165\u7B2C ${nextIdx + 1} \u7EF4\u6D4B\u8BC4 \u2192`, { bg: T.yellow, fontSize: 16 });
@@ -6185,6 +6526,7 @@ ${this.tag.demoDesc || this.tag.ruleSubText}`, screen.width / 2, my + 82, mw - 4
       var tracker = require_tracker();
       var adManager = require_adManager();
       var soundEngine = require_soundEngine();
+      var pkEngine = require_pkEngine();
       var sceneManager = require_sceneManager();
       var HomeScene = require_HomeScene();
       var FreePlayScene = require_FreePlayScene();
@@ -6227,7 +6569,13 @@ ${this.tag.demoDesc || this.tag.ruleSubText}`, screen.width / 2, my + 82, mw - 4
           soundEngine.stopBgm();
         });
         dataLoader.ensureLoaded();
-        sceneManager.switchTo("home");
+        soundEngine.unlockAndStartBgm();
+        if (launch.query && launch.query.pk_seed) {
+          const pk = pkEngine.createPkSession(launch.query.pk_seed, "\u7FA4\u597D\u53CB", Number(launch.query.score) || 75);
+          sceneManager.switchTo("gameplay", { mode: "pk", pkSession: pk, tagKey: pk.lineup[0].tagKey, levelIdx: pk.lineup[0].levelIdx });
+        } else {
+          sceneManager.switchTo("home");
+        }
         let lastTs = Date.now();
         let idleAcc = 0;
         function loop() {
