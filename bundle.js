@@ -136,30 +136,48 @@
         }
         return { width: w, height: h, getContext: () => mainCanvas.getContext("2d") };
       }
-      function loadImage(src) {
+      var MAX_IMG_CONCURRENCY = 6;
+      var _activeImgLoads = 0;
+      var _imgQueue = [];
+      function _drainImgQueue() {
+        while (_activeImgLoads < MAX_IMG_CONCURRENCY && _imgQueue.length > 0) {
+          const item = _imgQueue.shift();
+          if (!item || item.img._started) continue;
+          item.img._started = true;
+          _activeImgLoads++;
+          const done = (ok) => {
+            item.img._loaded = ok;
+            if (!ok) item.img._failed = true;
+            _activeImgLoads = Math.max(0, _activeImgLoads - 1);
+            _drainImgQueue();
+          };
+          item.img.onload = () => done(true);
+          item.img.onerror = () => done(false);
+          item.img.src = item.src;
+        }
+      }
+      function loadImage(src, highPriority = false) {
         if (!src) return null;
         if (imageCache[src]) return imageCache[src];
+        let img = null;
         if (isWx && wx.createImage) {
-          const img = wx.createImage();
-          img._loaded = false;
-          img.onload = () => {
-            img._loaded = true;
-          };
-          img.src = src;
-          imageCache[src] = img;
-          return img;
+          img = wx.createImage();
+        } else if (typeof Image !== "undefined") {
+          img = new Image();
+          try {
+            img.decoding = "async";
+          } catch (e) {
+          }
         }
-        if (typeof Image !== "undefined") {
-          const img = new Image();
-          img._loaded = false;
-          img.onload = () => {
-            img._loaded = true;
-          };
-          img.src = src;
-          imageCache[src] = img;
-          return img;
-        }
-        return null;
+        if (!img) return null;
+        img._loaded = false;
+        img._failed = false;
+        img._started = false;
+        imageCache[src] = img;
+        if (highPriority) _imgQueue.unshift({ img, src });
+        else _imgQueue.push({ img, src });
+        _drainImgQueue();
+        return img;
       }
       function getScreenInfo() {
         if (!screenInfo) initCanvas();
@@ -374,7 +392,7 @@
     "wuwei-minigame-v82/src/ui/clayUI.js"(exports, module) {
       "use strict";
       var T = require_theme();
-      function roundRectPath(ctx, x, y, w, h, r) {
+      function roundRectPath2(ctx, x, y, w, h, r) {
         const rad = Math.min(r, w / 2, h / 2);
         ctx.beginPath();
         ctx.moveTo(x + rad, y);
@@ -393,7 +411,7 @@
           ctx.shadowBlur = opts.shadowBlur || 18;
           ctx.shadowOffsetY = opts.shadowOffsetY || 6;
         }
-        roundRectPath(ctx, x, y, w, h, r);
+        roundRectPath2(ctx, x, y, w, h, r);
         if (opts.gradient) {
           const g = ctx.createLinearGradient(x, y, x + w, y + h);
           g.addColorStop(0, opts.gradient[0]);
@@ -419,7 +437,7 @@
         const fontSize = opts.fontSize || 16;
         ctx.save();
         if (bevel) {
-          roundRectPath(ctx, x, y + 4, w, h, r);
+          roundRectPath2(ctx, x, y + 4, w, h, r);
           ctx.fillStyle = bevel;
           ctx.fill();
         }
@@ -493,12 +511,12 @@
       function drawProgressBar(ctx, x, y, w, h, ratio, opts = {}) {
         const clamped = Math.max(0, Math.min(1, Number(ratio) || 0));
         ctx.save();
-        roundRectPath(ctx, x, y, w, h, h / 2);
+        roundRectPath2(ctx, x, y, w, h, h / 2);
         ctx.fillStyle = opts.track || T.trackBg;
         ctx.fill();
         if (clamped > 5e-3) {
           const fw = Math.max(h, w * clamped);
-          roundRectPath(ctx, x, y, Math.min(w, fw), h, h / 2);
+          roundRectPath2(ctx, x, y, Math.min(w, fw), h, h / 2);
           const g = ctx.createLinearGradient(x, y, x + w, y);
           g.addColorStop(0, opts.start || "#FF9800");
           g.addColorStop(1, opts.end || "#E91E63");
@@ -584,14 +602,38 @@
           return false;
         }
       };
+      function drawImageCover2(ctx, img, x, y, w, h, radius = 10) {
+        if (!img || !img._loaded) return;
+        const iw = img.naturalWidth || img.width || 0;
+        const ih = img.naturalHeight || img.height || 0;
+        if (!iw || !ih || w <= 0 || h <= 0) return;
+        const srcRatio = iw / ih;
+        const dstRatio = w / h;
+        let sx = 0, sy = 0, sw = iw, sh = ih;
+        if (srcRatio > dstRatio) {
+          sw = ih * dstRatio;
+          sx = (iw - sw) / 2;
+        } else if (srcRatio < dstRatio) {
+          sh = iw / dstRatio;
+          sy = (ih - sh) / 2;
+        }
+        ctx.save();
+        if (radius > 0) {
+          roundRectPath2(ctx, x, y, w, h, radius);
+          ctx.clip();
+        }
+        ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+        ctx.restore();
+      }
       module.exports = {
-        roundRectPath,
+        roundRectPath: roundRectPath2,
         drawClayCard,
         drawButton,
         drawText,
         drawWrappedText,
         drawProgressBar,
         drawRadar,
+        drawImageCover: drawImageCover2,
         HitAreaManager
       };
     }
@@ -601,7 +643,7 @@
   var require_toast = __commonJS({
     "wuwei-minigame-v82/src/ui/toast.js"(exports, module) {
       "use strict";
-      var { roundRectPath } = require_clayUI();
+      var { roundRectPath: roundRectPath2 } = require_clayUI();
       var T = require_theme();
       var ToastManager = class {
         constructor() {
@@ -633,7 +675,7 @@
           ctx.shadowColor = "rgba(0, 0, 0, 0.28)";
           ctx.shadowBlur = 16;
           ctx.shadowOffsetY = 6;
-          roundRectPath(ctx, x, y, boxW, boxH, 21);
+          roundRectPath2(ctx, x, y, boxW, boxH, 21);
           ctx.fillStyle = "rgba(24, 18, 42, 0.94)";
           ctx.fill();
           ctx.shadowColor = "transparent";
@@ -2868,20 +2910,57 @@
           });
           if (tested === 0 && !this.showSettings) {
             this.hits.clear();
-            ctx.save();
-            ctx.fillStyle = "rgba(18, 12, 38, 0.62)";
+            const ctaX = pad + 18;
             const ctaY = screen.navTop + 4 + 132;
-            ctx.fillRect(0, 0, screen.width, ctaY - 8);
-            ctx.fillRect(0, ctaY + 58, screen.width, screen.height - (ctaY + 58));
+            const ctaW = w - 36;
+            const ctaH = 50;
+            const padSpot = 6;
+            const pulse = 0.55 + 0.45 * Math.sin(Date.now() / 360);
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0, 0, screen.width, screen.height);
+            const hx = ctaX - padSpot, hy = ctaY - padSpot, hw = ctaW + padSpot * 2, hh = ctaH + padSpot * 2, hr = 24;
+            ctx.moveTo(hx + hr, hy);
+            ctx.lineTo(hx + hw - hr, hy);
+            ctx.quadraticCurveTo(hx + hw, hy, hx + hw, hy + hr);
+            ctx.lineTo(hx + hw, hy + hh - hr);
+            ctx.quadraticCurveTo(hx + hw, hy + hh, hx + hw - hr, hy + hh);
+            ctx.lineTo(hx + hr, hy + hh);
+            ctx.quadraticCurveTo(hx, hy + hh, hx, hy + hh - hr);
+            ctx.lineTo(hx, hy + hr);
+            ctx.quadraticCurveTo(hx, hy, hx + hr, hy);
+            ctx.closePath();
+            ctx.fillStyle = "rgba(15, 10, 32, 0.72)";
+            ctx.fill("evenodd");
+            roundRectPath(ctx, hx - 2, hy - 2, hw + 4, hh + 4, hr + 2);
+            ctx.strokeStyle = `rgba(255, 212, 59, ${(0.45 + 0.45 * pulse).toFixed(2)})`;
+            ctx.lineWidth = 3;
+            ctx.shadowColor = "rgba(255, 212, 59, 0.65)";
+            ctx.shadowBlur = 14;
+            ctx.stroke();
             ctx.restore();
-            drawText(ctx, "\u{1F447} \u7B2C\u4E00\u6B65\uFF1A\u5148\u82B1 30 \u79D2\u6D4B\u51FA\u4F60\u7684\u7B2C\u4E00\u9879\u5927\u8111\u5F3A\u9879\uFF01", screen.width / 2, ctaY - 24, {
+            const tipW = Math.min(w - 24, 276);
+            const tipH = 36;
+            const tipX = (screen.width - tipW) / 2;
+            const tipY = hy - tipH - 14;
+            drawClayCard(ctx, tipX, tipY, tipW, tipH, { radius: 18, fill: "#2B1F54", stroke: "#FFD43B", lineWidth: 1.5, shadow: false });
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(screen.width / 2 - 7, tipY + tipH);
+            ctx.lineTo(screen.width / 2 + 7, tipY + tipH);
+            ctx.lineTo(screen.width / 2, tipY + tipH + 8);
+            ctx.closePath();
+            ctx.fillStyle = "#FFD43B";
+            ctx.fill();
+            ctx.restore();
+            drawText(ctx, "\u7B2C\u4E00\u6B65\uFF1A30 \u79D2\u6D4B\u51FA\u4F60\u7684\u5927\u8111\u5F3A\u9879", screen.width / 2, tipY + tipH / 2, {
               size: 13,
               bold: true,
               color: "#FFD43B",
               align: "center"
             });
-            drawButton(ctx, pad + 18, ctaY, w - 36, 50, cta, { bg: T.yellow, fontSize: 16 });
-            this.hits.add(pad + 18, ctaY, w - 36, 50, () => {
+            drawButton(ctx, ctaX, ctaY, ctaW, ctaH, cta, { bg: T.yellow, fontSize: 16 });
+            this.hits.add(ctaX, ctaY, ctaW, ctaH, () => {
               soundEngine.click();
               this._startAssessment();
             });
@@ -4121,15 +4200,24 @@
             const ih = Math.max(120, Math.min(iw * 0.66, area.h - 58 - footerH));
             drawClayCard(ctx, ix, iy, iw, ih + 82, { radius: 18, fill: T.tileBg, shadow: false });
             if (this.imgObj && this.imgObj._loaded) {
+              const boxW = iw - 8, boxH = ih - 4;
+              const imgRatio = (this.imgObj.naturalWidth || this.imgObj.width || 3) / (this.imgObj.naturalHeight || this.imgObj.height || 2);
+              let drawW = boxW, drawH = boxW / imgRatio;
+              if (drawH > boxH) {
+                drawH = boxH;
+                drawW = boxH * imgRatio;
+              }
+              const drawX = ix + 4 + (boxW - drawW) / 2;
+              const drawY = iy + 4 + (boxH - drawH) / 2;
+              drawImageCover(ctx, this.imgObj, drawX, drawY, drawW, drawH, 12);
               ctx.save();
-              ctx.drawImage(this.imgObj, ix + 4, iy + 4, iw - 8, ih - 4);
               if (T.isDark) {
                 ctx.fillStyle = "rgba(18, 14, 31, 0.10)";
-                ctx.fillRect(ix + 4, iy + 4, iw - 8, ih - 4);
+                ctx.fillRect(drawX, drawY, drawW, drawH);
               }
               if (this.phase === "review" && this.curQ.spot) {
-                const sx = ix + this.curQ.spot.x / 100 * iw;
-                const sy2 = iy + this.curQ.spot.y / 100 * ih;
+                const sx = drawX + this.curQ.spot.x / 100 * drawW;
+                const sy2 = drawY + this.curQ.spot.y / 100 * drawH;
                 ctx.beginPath();
                 ctx.arc(sx, sy2, 22, 0, Math.PI * 2);
                 ctx.strokeStyle = "#EF4444";
@@ -5996,27 +6084,10 @@ ${this.tag.ruleSubText}`, screen.width / 2, my + 92, mw - 44, 24, {
           drawText(ctx, rankStr, screen.width / 2, y + 170, { size: 13, bold: true, color: T.warnText, align: "center", maxWidth: w - 24 });
           if (this.params.mode === "pk" && this.params.pkSession) {
             const pk = this.params.pkSession;
-            const nextPkIdx = pk.idx + 1;
-            const isPkDone = nextPkIdx >= pk.lineup.length;
             const avgPk = pk.scores.length ? Math.round(pk.scores.reduce((a, b) => a + b, 0) / pk.scores.length) : this.params.normalizedScore;
-            const pkBtnLabel = isPkDone ? `\u2694\uFE0F \u53D1\u5230\u5FAE\u4FE1\u7FA4\u4E0B\u6218\u4E66\uFF08\u603B\u5206 ${avgPk}\uFF09` : `\u8FDB\u5165\u7FA4 PK \u7B2C ${nextPkIdx + 1}/3 \u9898 \u2192`;
-            drawButton(ctx, pad, by, w, 50, pkBtnLabel, { bg: T.yellow, fontSize: 15 });
-            this.hits.add(pad, by, w, 50, () => {
-              soundEngine.click();
-              if (!isPkDone) {
-                pk.idx = nextPkIdx;
-                const nxt = pk.lineup[nextPkIdx];
-                this.sm.switchTo("gameplay", { mode: "pk", pkSession: pk, tagKey: nxt.tagKey, levelIdx: nxt.levelIdx });
-              } else {
-                const cmd = `\u3010\u4E94\u7EF4\u7FA4\u6218\u4E66 #${pk.seed}\u3011\u6211\u521A\u5728\u968F\u673A3\u9898\u8054\u6D4B\u6253\u51FA ${avgPk} \u5206\uFF08${this.rankInfo.name}\u6BB5\u4F4D\uFF09\uFF0C\u6562\u70B9\u8FDB\u6765\u6253\u5B8C\u5168\u4E00\u6837\u76843\u9898\u6BD4\u9AD8\u4E0B\u5417\uFF1F`;
-                wxAdapter.copyClipboard(cmd);
-                wxAdapter.shareAppMessage(cmd, "", `pk_seed=${pk.seed}&score=${avgPk}`);
-                toast.show("\u2705 \u7FA4\u540C\u9898\u6218\u4E66\u5DF2\u751F\u6210\u5E76\u590D\u5236\uFF0C\u8F6C\u53D1\u5230\u5FAE\u4FE1\u7FA4\u5373\u53EF\u6BD4\u62FC\uFF01", 2500);
-              }
-            });
-            by += 62;
-            drawButton(ctx, pad, by, w, 44, "\u56DE\u9996\u9875", { bg: T.cardBg, stroke: T.border, color: T.primary, fontSize: 14 });
-            this.hits.add(pad, by, w, 44, () => this.sm.switchTo("home"));
+            const pkHint = pk.challengerScore !== null ? `\u2694\uFE0F \u7FA4\u6218\u4E66 #${pk.seed} (${pk.idx + 1}/3) \xB7 \u4F60 ${avgPk} \u5206 vs ${pk.challengerName || "\u7FA4\u597D\u53CB"} ${pk.challengerScore} \u5206` : `\u2694\uFE0F \u7FA4\u7EC4\u540C\u9898\u6218\u4E66 #${pk.seed} \xB7 \u8FDB\u5EA6 ${pk.idx + 1}/3 \xB7 \u5F53\u524D\u5747\u5206 ${avgPk} \u5206`;
+            drawClayCard(ctx, pad + 14, y + 204, w - 28, 36, { radius: 14, fill: T.cardSoft, shadow: false });
+            drawText(ctx, pkHint, screen.width / 2, y + 222, { size: 12, bold: true, color: T.primary, align: "center", maxWidth: w - 40 });
           } else if (this.params.mode === "assessment") {
             const nextIdx = this.params.assessmentIdx + 1;
             const hint = nextIdx < FIXED_EVAL_LINEUP.length ? `\u4E0B\u4E00\u5173\u9884\u544A\uFF1A${(TAG_MAP[FIXED_EVAL_LINEUP[nextIdx].tagKey] || {}).fwName || "\u4E0B\u4E00\u7EF4"} \xB7 \u6210\u7EE9\u5DF2\u81EA\u52A8\u5B58\u6863` : "\u5168\u90E8 5 \u7EF4\u5DF2\u6D4B\u5B8C \xB7 \u6210\u7EE9\u5DF2\u81EA\u52A8\u5B58\u6863";
@@ -6340,7 +6411,7 @@ ${this.tag.ruleSubText}`, screen.width / 2, my + 92, mw - 44, 24, {
   var require_AtlasScene = __commonJS({
     "wuwei-minigame-v82/src/scenes/AtlasScene.js"(exports, module) {
       "use strict";
-      var { drawClayCard, drawButton, drawText, drawWrappedText, HitAreaManager } = require_clayUI();
+      var { drawClayCard, drawButton, drawText, drawWrappedText, drawImageCover: drawImageCover2, HitAreaManager } = require_clayUI();
       var T = require_theme();
       var wxAdapter = require_wxAdapter();
       var storage = require_storage();
@@ -6402,13 +6473,24 @@ ${this.tag.ruleSubText}`, screen.width / 2, my + 92, mw - 44, 24, {
           cards.forEach((c, i) => {
             const gx = pad + i % cols * (cw + 8);
             const gy = listTop + Math.floor(i / cols) * (ch + 10) - this.scrollY;
-            if (gy + ch < listTop || gy > listTop + listH) return;
+            if (gy + ch < listTop) return;
+            if (gy > listTop + listH) {
+              if (gy <= listTop + listH + (ch + 10) * 2 && storage.state.atlasUnlockedIds.includes(String(c.id))) {
+                wxAdapter.loadImage(c.image, false);
+              }
+              return;
+            }
             const unlocked = storage.state.atlasUnlockedIds.includes(String(c.id));
             drawClayCard(ctx, gx, gy, cw, ch, { radius: 14, fill: unlocked ? T.cardBg : T.stageBg, stroke: unlocked ? T.primary : T.border, shadow: unlocked });
             if (unlocked) {
-              const img = wxAdapter.loadImage(c.image);
-              if (img && img._loaded) ctx.drawImage(img, gx + 6, gy + 6, cw - 12, ch - 30);
-              else drawText(ctx, `#${c.id}`, gx + cw / 2, gy + 34, { size: 13, bold: true, color: T.primary, align: "center" });
+              const img = wxAdapter.loadImage(c.image, true);
+              const iwBox = cw - 12, ihBox = ch - 30;
+              if (img && img._loaded) {
+                drawImageCover2(ctx, img, gx + 6, gy + 6, iwBox, ihBox, 9);
+              } else {
+                drawClayCard(ctx, gx + 6, gy + 6, iwBox, ihBox, { radius: 9, fill: T.cardSoft, shadow: false });
+                drawText(ctx, `#${c.id}`, gx + cw / 2, gy + 6 + ihBox / 2, { size: 12, bold: true, color: T.textMute, align: "center" });
+              }
               drawText(ctx, c.title, gx + cw / 2, gy + ch - 13, { size: 11, bold: true, color: T.textMain, align: "center", maxWidth: cw - 10 });
             } else {
               drawText(ctx, "\u{1F512}", gx + cw / 2, gy + 30, { size: 18, color: T.textMute, align: "center" });
@@ -6457,11 +6539,15 @@ ${this.tag.ruleSubText}`, screen.width / 2, my + 92, mw - 44, 24, {
             this.selectedCard = null;
           });
           if (unlocked) {
-            const iw = mw - 36, ih = 190;
-            drawClayCard(ctx, mx + 18, my + 56, iw, ih, { radius: 16, fill: T.stageBg, shadow: false });
-            const img = wxAdapter.loadImage(c.image);
-            if (img && img._loaded) ctx.drawImage(img, mx + 22, my + 60, iw - 8, ih - 8);
-            drawWrappedText(ctx, `\u{1F4A1} \u79D1\u666E\u7EBF\u7D22\uFF1A${c.knowledge || "\u5DF2\u6536\u96C6\u7684\u7CBE\u7F8E\u56FE\u9274\uFF01"}`, mx + 20, my + 268, mw - 40, 20, { size: 13, color: T.textMain, maxLines: 3 });
+            const iw = mw - 36, ih = Math.min(204, Math.round(iw * 2 / 3));
+            drawClayCard(ctx, mx + 18, my + 54, iw, ih, { radius: 16, fill: T.stageBg, shadow: false });
+            const img = wxAdapter.loadImage(c.image, true);
+            if (img && img._loaded) {
+              drawImageCover2(ctx, img, mx + 22, my + 58, iw - 8, ih - 8, 12);
+            } else {
+              drawText(ctx, "\u56FE\u9274\u52A0\u8F7D\u4E2D\u2026", mx + 18 + iw / 2, my + 54 + ih / 2, { size: 13, color: T.textMute, align: "center" });
+            }
+            drawWrappedText(ctx, `\u{1F4A1} \u79D1\u666E\u7EBF\u7D22\uFF1A${c.knowledge || "\u5DF2\u6536\u96C6\u7684\u7CBE\u7F8E\u56FE\u9274\uFF01"}`, mx + 20, my + 54 + ih + 22, mw - 40, 20, { size: 13, color: T.textMain, maxLines: 3 });
             drawButton(ctx, mx + 24, my + mh - 58, mw - 48, 44, "\u5173\u95ED", { bg: T.yellow, fontSize: 15 });
             this.hits.add(mx + 24, my + mh - 58, mw - 48, 44, () => {
               soundEngine.click();
