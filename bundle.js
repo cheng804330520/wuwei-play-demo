@@ -67,7 +67,7 @@
           screenInfo = { width, height, dpr, safeTop: 12, safeBottom: 16, menuBtn, navTop: menuBtn.bottom + 8 };
           const getPos = (ev) => {
             const rect = mainCanvas.getBoundingClientRect();
-            const p = ev.touches ? ev.touches[0] : ev.changedTouches ? ev.changedTouches[0] : ev;
+            const p = ev.touches && ev.touches.length ? ev.touches[0] : ev.changedTouches && ev.changedTouches.length ? ev.changedTouches[0] : ev;
             return { x: (p.clientX - rect.left) * (width / rect.width), y: (p.clientY - rect.top) * (height / rect.height) };
           };
           let down = false;
