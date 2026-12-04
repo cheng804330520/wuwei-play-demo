@@ -392,7 +392,7 @@
     "wuwei-minigame-v82/src/ui/clayUI.js"(exports, module) {
       "use strict";
       var T = require_theme();
-      function roundRectPath2(ctx, x, y, w, h, r) {
+      function roundRectPath(ctx, x, y, w, h, r) {
         const rad = Math.min(r, w / 2, h / 2);
         ctx.beginPath();
         ctx.moveTo(x + rad, y);
@@ -411,7 +411,7 @@
           ctx.shadowBlur = opts.shadowBlur || 18;
           ctx.shadowOffsetY = opts.shadowOffsetY || 6;
         }
-        roundRectPath2(ctx, x, y, w, h, r);
+        roundRectPath(ctx, x, y, w, h, r);
         if (opts.gradient) {
           const g = ctx.createLinearGradient(x, y, x + w, y + h);
           g.addColorStop(0, opts.gradient[0]);
@@ -437,7 +437,7 @@
         const fontSize = opts.fontSize || 16;
         ctx.save();
         if (bevel) {
-          roundRectPath2(ctx, x, y + 4, w, h, r);
+          roundRectPath(ctx, x, y + 4, w, h, r);
           ctx.fillStyle = bevel;
           ctx.fill();
         }
@@ -511,12 +511,12 @@
       function drawProgressBar(ctx, x, y, w, h, ratio, opts = {}) {
         const clamped = Math.max(0, Math.min(1, Number(ratio) || 0));
         ctx.save();
-        roundRectPath2(ctx, x, y, w, h, h / 2);
+        roundRectPath(ctx, x, y, w, h, h / 2);
         ctx.fillStyle = opts.track || T.trackBg;
         ctx.fill();
         if (clamped > 5e-3) {
           const fw = Math.max(h, w * clamped);
-          roundRectPath2(ctx, x, y, Math.min(w, fw), h, h / 2);
+          roundRectPath(ctx, x, y, Math.min(w, fw), h, h / 2);
           const g = ctx.createLinearGradient(x, y, x + w, y);
           g.addColorStop(0, opts.start || "#FF9800");
           g.addColorStop(1, opts.end || "#E91E63");
@@ -602,7 +602,7 @@
           return false;
         }
       };
-      function drawImageCover2(ctx, img, x, y, w, h, radius = 10) {
+      function drawImageCover(ctx, img, x, y, w, h, radius = 10) {
         if (!img || !img._loaded) return;
         const iw = img.naturalWidth || img.width || 0;
         const ih = img.naturalHeight || img.height || 0;
@@ -619,21 +619,21 @@
         }
         ctx.save();
         if (radius > 0) {
-          roundRectPath2(ctx, x, y, w, h, radius);
+          roundRectPath(ctx, x, y, w, h, radius);
           ctx.clip();
         }
         ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
         ctx.restore();
       }
       module.exports = {
-        roundRectPath: roundRectPath2,
+        roundRectPath,
         drawClayCard,
         drawButton,
         drawText,
         drawWrappedText,
         drawProgressBar,
         drawRadar,
-        drawImageCover: drawImageCover2,
+        drawImageCover,
         HitAreaManager
       };
     }
@@ -643,7 +643,7 @@
   var require_toast = __commonJS({
     "wuwei-minigame-v82/src/ui/toast.js"(exports, module) {
       "use strict";
-      var { roundRectPath: roundRectPath2 } = require_clayUI();
+      var { roundRectPath } = require_clayUI();
       var T = require_theme();
       var ToastManager = class {
         constructor() {
@@ -675,7 +675,7 @@
           ctx.shadowColor = "rgba(0, 0, 0, 0.28)";
           ctx.shadowBlur = 16;
           ctx.shadowOffsetY = 6;
-          roundRectPath2(ctx, x, y, boxW, boxH, 21);
+          roundRectPath(ctx, x, y, boxW, boxH, 21);
           ctx.fillStyle = "rgba(24, 18, 42, 0.94)";
           ctx.fill();
           ctx.shadowColor = "transparent";
@@ -791,7 +791,7 @@
               ruleSubText: "\u6233\u9519\u4E0D\u6263\u5206\uFF0C\u8FDE\u51FB\u91CD\u65B0\u6570",
               gestureText: "\u{1F446} \u8F7B\u6233\u767D\u8272\u63CF\u8FB9\u7684\u7C89\u6C14\u6CE1",
               demoDesc: "\u4E09\u6863\u7C98\u571F\u6C14\u6CE1\u6EE144\u70ED\u533A\uFF0C\u7C89\u6C14\u6CE1\u5E26\u767D\u63CF\u8FB9\u4E0E\u9AD8\u5149",
-              levels: ["L1 \u8F7B\u5FEB20\u79D2", "L2 \u6807\u51C624\u79D2", "L3 \u8FDB\u963625\u79D2", "L4 \u5F69\u6CE126\u79D2", "L5 \u75BE\u901F28\u79D2", "L6 \u6EE1\u5C4F30\u79D2"]
+              levels: ["L1 \u8F7B\u5FEB20\u79D2", "L2 \u6807\u51C625\u79D2", "L3 \u8FDB\u963625\u79D2", "L4 \u75BE\u901F30\u79D2", "L5 \u6EE1\u5C4F30\u79D2"]
             }
           ]
         },
@@ -1028,7 +1028,7 @@
               ruleSubText: "\u770B\u56FE\u8F6F\u8BA1\u65F6\u4E0D\u6263\u5206\uFF0C\u968F\u65F6\u7FFB\u9762",
               gestureText: "\u{1F446} \u8BB0\u4F4F\u7EC6\u8282\u540E\u70B9\u6309\u94AE\u7FFB\u9762",
               demoDesc: "100\u5F20\u5168\u56FE\u5E93\u7EAF\u968F\u673A\u4E0D\u91CD\u590D\u51FA\u56FE\uFF0C\u7B54\u9519\u7EA2\u5708\u6838\u5BF9",
-              levels: ["L1 22\u79D2/4\u5361", "L2 18\u79D2/5\u5361", "L3 15\u79D2/5\u5361", "L4 12\u79D2/5\u5361", "L5 10\u79D2/5\u5361", "L6 8\u79D2/6\u5361"]
+              levels: ["L1 20\u79D2/4\u5361", "L2 15\u79D2/5\u5361", "L3 15\u79D2/5\u5361", "L4 10\u79D2/5\u5361", "L5 10\u79D2/6\u5361"]
             }
           ]
         },
@@ -1052,7 +1052,7 @@
               ruleSubText: "\u8D70\u504F\u4E0D\u4E2D\u65AD\uFF0C\u6CBF\u539F\u8DEF\u6293\u83B7\u4ED6",
               gestureText: "\u{1F446} \u7B49\u5C0F\u5077\u8DD1\u5B8C\uFF0C\u6CBF\u539F\u8DEF\u70B9\u51FB",
               demoDesc: "\u5C0F\u5077\u8FDE\u8D2F\u8DD1\u8FC7\u8857\u533A\u540E\u9690\u53BB\u8E2A\u8FF9\uFF0C\u8B66\u5BDF\u6CBF\u539F\u8DEF\u8FFD\u6355\uFF08\u7CFB\u6570 1.15\uFF09",
-              levels: ["L1 3\xD73\u8857\u533A", "L2 4\xD74\u5DF7\u6218", "L3 4\xD74\u591C\u5DE1", "L4 5\xD75\u8FF7\u57CE", "L5 5\xD75\u795E\u63A2", "L6 6\xD76\u5929\u7F51"]
+              levels: ["L1 3\xD73\u8857\u533A", "L2 4\xD74\u5DF7\u6218", "L3 4\xD74\u591C\u5DE1", "L4 5\xD75\u8FF7\u57CE", "L5 5\xD75\u5168\u57CE"]
             },
             {
               tagId: "instant",
@@ -1167,7 +1167,7 @@
               ruleSubText: "\u70B9\u9519\u4E0D\u4E2D\u65AD\u8FDB\u5EA6\uFF0C\u7A33\u6B65\u8FDE\u70B9",
               gestureText: "\u{1F446} \u4ECE 1 \u5F00\u59CB\u6309\u6570\u5B57\u987A\u5E8F\u70B9\u51FB",
               demoDesc: "\u70B9\u9519\u4E0D\u4E2D\u65AD\u53EA\u8BB0\u4E00\u6B21\u5931\u8BEF\uFF0C5\xD75 \u5728 25 \u79D2\u5185\u7EA6 80 \u5206",
-              levels: ["L1 3\xD73\u5F15\u7EBF", "L2 4\xD74\u6807\u51C6", "L3 5\xD75\u7ECF\u5178", "L4 \u5F69\u952E5\xD75", "L5 6\xD76\u9AD8\u5BC6", "L6 \u79FB\u4F4D5\xD75"]
+              levels: ["L1 3\xD73\u70ED\u8EAB", "L2 4\xD74\u8FDB\u9636", "L3 5\xD75\u6807\u51C6", "L4 5\xD75\u9AD8\u96BE", "L5 6\xD76\u70BC\u72F1"]
             },
             {
               tagId: "alt",
@@ -1197,7 +1197,7 @@
               ruleSubText: "\u70B9\u9519\u4E0D\u4E2D\u65AD\u8FDB\u5EA6\uFF0C\u5012\u6570\u8FDE\u70B9",
               gestureText: "\u{1F446} \u4ECE\u6700\u5927\u6570\u5B57\u5012\u7740\u70B9\u56DE 1",
               demoDesc: "\u4ECE\u6700\u5927\u6570\u4E00\u8DEF\u5012\u7740\u70B9\u56DE 1",
-              levels: ["L1 3\xD73\u5012\u6570", "L2 4\xD74\u5012\u6570", "L3 5\xD75\u5012\u6570", "L4 \u5F69\u661F5\xD75", "L5 6\xD76\u5012\u6570", "L6 \u76F2\u5012\u65705\xD75"]
+              levels: ["L1 3\xD73\u5012\u6570", "L2 4\xD74\u5012\u6570", "L3 5\xD75\u5012\u6570", "L4 5\xD75\u9AD8\u96BE", "L5 6\xD76\u70BC\u72F1"]
             }
           ]
         }
@@ -2766,7 +2766,7 @@
   var require_HomeScene = __commonJS({
     "wuwei-minigame-v82/src/scenes/HomeScene.js"(exports, module) {
       "use strict";
-      var { drawClayCard, drawButton, drawText, HitAreaManager } = require_clayUI();
+      var { roundRectPath, drawClayCard, drawButton, drawText, HitAreaManager } = require_clayUI();
       var T = require_theme();
       var storage = require_storage();
       var tracker = require_tracker();
@@ -2852,7 +2852,7 @@
           drawText(ctx, tested >= 5 ? `\u7EFC\u5408\u8111\u529B ${storage.getAssessmentAvg()} \u5206` : "\u6D4B\u6D4B\u4F60\u7684\u5927\u8111\u5F3A\u9879", pad + 22, y + 66, { size: 25, bold: true, color: "#FFFFFF" });
           drawClayCard(ctx, pad + 18, y + 90, w - 36, 30, { radius: 15, fill: "rgba(255,255,255,0.16)", shadow: false });
           drawText(ctx, "\u2460 \u73A95\u5C40\u5C0F\u6E38\u620F  \u2192  \u2461 \u751F\u6210\u4E94\u7EF4\u56FE  \u2192  \u2462 \u7EC3\u77ED\u677F\u96C6\u56FE\u9274", screen.width / 2, y + 105, { size: 11, color: "#FFFFFF", align: "center" });
-          const cta = tested === 0 ? "\u7ACB\u5373\u5F00\u59CB\u7B2C 1 \u5173\uFF08\u4EC5 32 \u79D2\uFF09 \u2192" : tested < 5 ? `\u7EE7\u7EED\u6D4B\u5B8C\u5269\u4F59 ${5 - tested} \u7EF4 \u2192` : "\u67E5\u770B\u5B8C\u6574\u4E94\u7EF4\u62A5\u544A \u2192";
+          const cta = tested === 0 ? "\u7ACB\u5373\u5F00\u59CB\u7B2C 1 \u5173\uFF08\u4EC5 30 \u79D2\uFF09 \u2192" : tested < 5 ? `\u7EE7\u7EED\u6D4B\u5B8C\u5269\u4F59 ${5 - tested} \u7EF4 \u2192` : "\u67E5\u770B\u5B8C\u6574\u4E94\u7EF4\u62A5\u544A \u2192";
           drawButton(ctx, pad + 18, y + 132, w - 36, 50, cta, { bg: T.yellow, fontSize: 16 });
           this.hits.add(pad + 18, y + 132, w - 36, 50, () => {
             if (tested >= 5) this.sm.switchTo("report");
@@ -3032,7 +3032,7 @@
             this.hits.add(mx + 20, ry, mw - 40, 50, r.onTap);
             ry += 56;
           });
-          drawButton(ctx, mx + 20, ry + 2, mw - 40, 44, "\u{1F9EA} \u6D4B\u8BD5\u89E3\u9501\uFF1A\u5168 100 \u56FE\u9274 + \u5168\u96BE\u5EA6 L1\u2013L6", {
+          drawButton(ctx, mx + 20, ry + 2, mw - 40, 44, "\u{1F9EA} \u6D4B\u8BD5\u89E3\u9501\uFF1A\u5168 100 \u56FE\u9274 + \u5168\u96BE\u5EA6 L1\u2013L5", {
             bg: T.warnBg,
             stroke: "#F59E0B",
             color: T.warnText,
@@ -3042,7 +3042,7 @@
           this.hits.add(mx + 20, ry + 2, mw - 40, 44, () => {
             soundEngine.roundClear();
             storage.unlockAllForTest();
-            toast.show("\u2705 \u5DF2\u89E3\u9501\u5168\u90E8 100 \u5F20\u56FE\u9274\u4E0E\u5168\u90E8\u5173\u5361 L1\u2013L6 \u96BE\u5EA6\uFF01");
+            toast.show("\u2705 \u5DF2\u89E3\u9501\u5168\u90E8 100 \u5F20\u56FE\u9274\u4E0E\u5168\u90E8\u5173\u5361 L1\u2013L5 \u96BE\u5EA6\uFF01");
           });
           ry += 56;
           drawButton(ctx, mx + 20, ry, mw - 40, 44, "\u91CD\u7F6E\u6D4B\u8BC4 / \u6E05\u7A7A\u672C\u5730\u8FDB\u5EA6", {
@@ -3056,7 +3056,7 @@
             this.confirmReset = true;
           });
           ry += 56;
-          drawText(ctx, "\u7248\u672C V8.2 \xB7 \u9002\u9F84 8+ \xB7 \u5A31\u4E50\u8BAD\u7EC3\u7ED3\u679C\uFF0C\u4E0D\u6784\u6210\u533B\u5B66\u8BC4\u4F30", screen.width / 2, ry + 6, {
+          drawText(ctx, "\u7248\u672C V1.0 \xB7 \u9002\u9F84 8+ \xB7 \u5A31\u4E50\u8BAD\u7EC3\u7ED3\u679C\uFF0C\u4E0D\u6784\u6210\u533B\u5B66\u8BC4\u4F30", screen.width / 2, ry + 6, {
             size: 11,
             color: T.textSub,
             align: "center",
@@ -3293,7 +3293,7 @@
                     storage.state.daily.passExpireTs = Date.now() + 15 * 6e4;
                     storage.save();
                     this.levelIdx = idx;
-                    toast.show("\u5DF2\u89E3\u9501 L4\u2013L6 \u9AD8\u96BE\u901A\u884C\u8BC1\uFF0815 \u5206\u949F\uFF09\uFF01");
+                    toast.show("\u5DF2\u89E3\u9501 L4\u2013L5 \u9AD8\u96BE\u901A\u884C\u8BC1\uFF0815 \u5206\u949F\uFF09\uFF01");
                   }
                 });
               } else toast.show("\u8BF7\u5148\u901A\u5173\u4E0A\u4E00\u6863\u4F4D\u89E3\u9501");
@@ -3715,7 +3715,7 @@
       ];
       var FindDiffGame = class extends BaseGame {
         init() {
-          this.customDuration = 32;
+          this.customDuration = 30;
           this.baseGrid = [3, 4, 4, 5, 5, 6][this.levelIdx];
           this.rounds = 0;
           this.errCell = -1;
@@ -4102,7 +4102,7 @@
     "wuwei-minigame-v82/src/games/memoryGames.js"(exports, module) {
       "use strict";
       var BaseGame = require_BaseGame();
-      var { drawClayCard, drawText, drawWrappedText, drawButton, drawProgressBar } = require_clayUI();
+      var { drawImageCover, drawClayCard, drawText, drawWrappedText, drawButton, drawProgressBar } = require_clayUI();
       var T = require_theme();
       var wxAdapter = require_wxAdapter();
       var dataLoader = require_dataLoader();
@@ -4112,14 +4112,13 @@
       var TujianQuizGame = class extends BaseGame {
         init() {
           const cfgs = [
-            { sec: 22, count: 4 },
-            { sec: 18, count: 5 },
+            { sec: 20, count: 4 },
             { sec: 15, count: 5 },
-            { sec: 12, count: 5 },
+            { sec: 15, count: 5 },
             { sec: 10, count: 5 },
-            { sec: 8, count: 6 }
+            { sec: 10, count: 6 }
           ];
-          this.cfg = cfgs[this.levelIdx];
+          this.cfg = cfgs[Math.min(4, this.levelIdx)];
           this.usesInternalTimer = true;
           this.customDuration = this.cfg.sec;
           this.cards = dataLoader.atlasBank && dataLoader.atlasBank.cards || [];
@@ -4669,10 +4668,9 @@
         init() {
           const cfgs = [
             { durSec: 20, count: 5, colors: ["blue"] },
-            { durSec: 24, count: 6, colors: ["blue"] },
             { durSec: 25, count: 6, colors: ["blue"] },
-            { durSec: 26, count: 6, colors: ["blue", "yellow"] },
-            { durSec: 28, count: 8, colors: ["blue", "yellow", "green"] },
+            { durSec: 25, count: 6, colors: ["blue", "yellow"] },
+            { durSec: 30, count: 8, colors: ["blue", "yellow", "green"] },
             { durSec: 30, count: 9, colors: ["blue", "yellow", "green"] }
           ];
           this.cfg = cfgs[this.levelIdx];
@@ -4866,12 +4864,11 @@
             }
           ];
           const cfgs = [
-            { durSec: 30, themeIdx: 0, fallSec: 2.95, spawnSec: 1.15, swaps: [] },
-            { durSec: 32, themeIdx: 1, fallSec: 2.35, spawnSec: 0.84, swaps: [] },
-            { durSec: 34, themeIdx: 2, fallSec: 2.2, spawnSec: 0.8, swaps: [] },
-            { durSec: 34, themeIdx: 0, fallSec: 2.15, spawnSec: 0.78, swaps: [17] },
-            { durSec: 36, themeIdx: 1, fallSec: 1.98, spawnSec: 0.72, swaps: [15] },
-            { durSec: 38, themeIdx: 2, fallSec: 1.85, spawnSec: 0.68, swaps: [13, 26] }
+            { durSec: 30, themeIdx: 0, fallSec: 2.8, spawnSec: 1.1, swaps: [] },
+            { durSec: 30, themeIdx: 1, fallSec: 2.35, spawnSec: 0.85, swaps: [] },
+            { durSec: 35, themeIdx: 2, fallSec: 2.1, spawnSec: 0.78, swaps: [17] },
+            { durSec: 35, themeIdx: 1, fallSec: 1.75, spawnSec: 0.68, swaps: [15] },
+            { durSec: 40, themeIdx: 2, fallSec: 1.45, spawnSec: 0.6, swaps: [13, 26] }
           ];
           this.cfg = cfgs[this.levelIdx];
           this.customDuration = this.cfg.durSec;
@@ -6273,7 +6270,7 @@ ${this.tag.ruleSubText}`, screen.width / 2, my + 92, mw - 44, 24, {
           color: T.primary,
           align: "center"
         });
-        drawText(ctx, "\u9002\u9F84 8+ \xB7 \u5A31\u4E50\u8BAD\u7EC3\u7ED3\u679C\uFF0C\u4E0D\u6784\u6210\u533B\u5B66\u8BC4\u4F30 \xB7 V8.2", W / 2, 1020, {
+        drawText(ctx, "\u9002\u9F84 8+ \xB7 \u5A31\u4E50\u8BAD\u7EC3\u7ED3\u679C\uFF0C\u4E0D\u6784\u6210\u533B\u5B66\u8BC4\u4F30", W / 2, 1020, {
           size: 18,
           color: T.textMute,
           align: "center"
@@ -6411,7 +6408,7 @@ ${this.tag.ruleSubText}`, screen.width / 2, my + 92, mw - 44, 24, {
   var require_AtlasScene = __commonJS({
     "wuwei-minigame-v82/src/scenes/AtlasScene.js"(exports, module) {
       "use strict";
-      var { drawClayCard, drawButton, drawText, drawWrappedText, drawImageCover: drawImageCover2, HitAreaManager } = require_clayUI();
+      var { drawClayCard, drawButton, drawText, drawWrappedText, drawImageCover, HitAreaManager } = require_clayUI();
       var T = require_theme();
       var wxAdapter = require_wxAdapter();
       var storage = require_storage();
@@ -6486,7 +6483,7 @@ ${this.tag.ruleSubText}`, screen.width / 2, my + 92, mw - 44, 24, {
               const img = wxAdapter.loadImage(c.image, true);
               const iwBox = cw - 12, ihBox = ch - 30;
               if (img && img._loaded) {
-                drawImageCover2(ctx, img, gx + 6, gy + 6, iwBox, ihBox, 9);
+                drawImageCover(ctx, img, gx + 6, gy + 6, iwBox, ihBox, 9);
               } else {
                 drawClayCard(ctx, gx + 6, gy + 6, iwBox, ihBox, { radius: 9, fill: T.cardSoft, shadow: false });
                 drawText(ctx, `#${c.id}`, gx + cw / 2, gy + 6 + ihBox / 2, { size: 12, bold: true, color: T.textMute, align: "center" });
@@ -6543,7 +6540,7 @@ ${this.tag.ruleSubText}`, screen.width / 2, my + 92, mw - 44, 24, {
             drawClayCard(ctx, mx + 18, my + 54, iw, ih, { radius: 16, fill: T.stageBg, shadow: false });
             const img = wxAdapter.loadImage(c.image, true);
             if (img && img._loaded) {
-              drawImageCover2(ctx, img, mx + 22, my + 58, iw - 8, ih - 8, 12);
+              drawImageCover(ctx, img, mx + 22, my + 58, iw - 8, ih - 8, 12);
             } else {
               drawText(ctx, "\u56FE\u9274\u52A0\u8F7D\u4E2D\u2026", mx + 18 + iw / 2, my + 54 + ih / 2, { size: 13, color: T.textMute, align: "center" });
             }
