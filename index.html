@@ -3,325 +3,48 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>五维脑力训练</title>
-  <link rel="stylesheet" href="v6.css?v=82" />
+  <title>五维脑力训练 · 微信小游戏同源试玩</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #1B1528;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    }
+    .phone-frame {
+      position: relative;
+      width: min(100vw, 412px);
+      height: min(100dvh, 844px);
+      border-radius: min(28px, 4vw);
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      background: #F4F1FA;
+    }
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    @media (max-width: 480px) {
+      .phone-frame {
+        width: 100vw;
+        height: 100dvh;
+        border-radius: 0;
+        box-shadow: none;
+      }
+    }
+  </style>
 </head>
 <body>
-  <div class="phone-shell" id="phoneShell">
-    <!-- 静态背景浅紫圆：仅首页与结算页可见，游戏内自动隐藏（优化 12） -->
-    <div class="bg-deco-layer" aria-hidden="true">
-      <div class="bg-deco-dot d1"></div>
-      <div class="bg-deco-dot d2"></div>
-    </div>
-
-    <!-- 通用顶部栏（FIX-17：设置按钮迁至左上角安全区，彻底避让微信小游戏右上角原生胶囊） -->
-    <header class="top-bar" id="globalTopBar" style="justify-content:flex-start;gap:10px">
-      <button class="settings-gear-btn" onclick="openSettingsModal()" aria-label="设置" title="设置">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="3"></circle>
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-        </svg>
-      </button>
-      <div class="brand-title-wrap" onclick="onBrandTitleTap()" role="button" tabindex="0">
-        <span class="brand-amber-dot"></span>
-        <span class="brand-title-text">五维脑力训练</span>
-      </div>
-    </header>
-
-    <!-- ================================================================
-         页面 1：首页（第 4 节：顶部栏 -> 紫色测评卡 -> 五个维度 -> 预告条/雷达缩略卡 -> 两个入口大卡 -> 免责声明）
-         ================================================================ -->
-    <main id="screenHome" class="screen active">
-      <!-- 紫色测评卡（支持三态：未测大卡 / 进行中续测卡 / 已测横卡） -->
-      <section class="hero-purple-card" id="homeEvalCard"></section>
-
-      <!-- 维度区标题行（左「五个维度」，右「测完逐个出分」，优化 03） -->
-      <div class="section-head-row">
-        <span class="section-head-title">五个维度</span>
-        <span class="section-head-sub" id="homeDimSubLabel">测完逐个出分</span>
-      </div>
-
-      <!-- 五颗维度糖（注意力 / 记忆力 / 反应力 / 抑制力 / 灵活性） -->
-      <div class="dim-candy-row" id="homeDimCandies"></div>
-
-      <!-- 未测态：五维图预告条 -->
-      <div class="radar-preview-strip" id="homeRadarPreviewStrip">
-        <span class="radar-preview-dot"></span>
-        <span class="radar-preview-text">测完第一维，这里会长出你的五维图</span>
-      </div>
-
-      <!-- 已测态：五维雷达缩略卡（高约 190，点击查看完整报告） -->
-      <div class="home-radar-card" id="homeRadarCard" style="display:none" onclick="openFullEvalReport()">
-        <div id="homeRadarSvgMount" style="width:100%;max-width:300px"></div>
-        <span class="home-radar-link">查看完整报告 ›</span>
-      </div>
-
-      <!-- 两个并排入口大卡（整卡可点） -->
-      <div class="entry-cards-grid">
-        <button class="entry-big-card" onclick="openLibraryScreen('all')">
-          <div class="entry-card-title"><span>自由选关</span><span>›</span></div>
-          <div class="entry-card-sub">进入游戏库，挑着玩</div>
-        </button>
-        <button class="entry-big-card" onclick="openCollectionModal('全部')">
-          <div class="entry-card-title"><span>图鉴画册</span><span>›</span></div>
-          <div class="entry-card-sub" id="homeColProgress">已收集 0 / 100</div>
-        </button>
-      </div>
-
-      <!-- 免责声明（优化 04：11pt / #6E6890） -->
-      <div class="disclaimer">适龄 8+ · 娱乐训练结果，不构成医学评估</div>
-    </main>
-
-    <!-- ================================================================
-         页面 2：游戏内（第 5 节：三段顶栏 -> 测评分段条 -> 规则主副行 -> 白色粘土游戏盘 -> 状态条 -> 暂停键）
-         ================================================================ -->
-    <section id="screenPlay" class="screen">
-      <!-- 游戏顶栏（V6-01：增加右侧 ? 帮助按钮随时复看玩法说明） -->
-      <div class="ig-top-bar">
-        <button class="ig-exit-pill" id="btnExitPlay" onclick="requestExitPlay()">‹ 退出</button>
-        <div style="display:inline-flex;align-items:center;gap:6px;min-width:0">
-          <div class="ig-title-pill" id="playTitlePill">气泡快戳 · 反应力</div>
-          <button class="ig-exit-pill" style="min-width:36px;min-height:36px;padding:0;font-size:14px" onclick="GuideSystem.open(currentTagKey)" aria-label="玩法说明" title="玩法说明">?</button>
-        </div>
-        <div class="ig-timer-pill" id="playTimerPill">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
-            <circle cx="12" cy="13" r="8"></circle>
-            <path d="M12 9v4l2.5 1.5"></path>
-            <path d="M9 3h6"></path>
-          </svg>
-          <span class="timer-digits" id="playTimerDigits">0:25</span>
-        </div>
-      </div>
-
-      <!-- 测评模式专属进度条（第 5 & 8 节：第 x/5 维 + 5段分段条；自由模式隐藏） -->
-      <div class="eval-seg-wrap" id="playEvalSegWrap">
-        <div class="eval-seg-bars" id="playEvalSegBars"></div>
-        <span class="eval-seg-label" id="playEvalSegText">第 1/5 维 · 反应力</span>
-      </div>
-
-      <!-- 常驻规则区（主行 + 副行，直接承载玩法说明，开局零弹窗） -->
-      <div class="ig-rule-box">
-        <div class="ig-rule-main" id="playRuleMain">只戳粉色气泡，别碰蓝色！</div>
-        <div class="ig-rule-sub" id="playRuleSub">戳错不扣分，连击重新数</div>
-      </div>
-
-      <!-- 白色粘土游戏盘（V6-01：彻底移除会消失的顶部提示条，局内 100% 锁死零偏移；首局弹出居中轻引导确认卡） -->
-      <div class="play-board-shell" id="playBoardShell">
-        <div class="play-stage-mount" id="playStage"></div>
-
-        <!-- 局前轻引导确认卡（仅首局或点击顶栏 ? 时叠加在棋盘正中，确认后淡出且棋盘纹丝不动） -->
-        <div class="board-pause-mask" id="boardPreGuideMask" style="z-index:26">
-          <div style="font-size:18px;font-weight:900;color:var(--ink)" id="preGuideTitle">玩法说明</div>
-          <div style="font-size:14px;font-weight:800;color:var(--ink-2);line-height:1.45;text-align:center;max-width:260px" id="preGuideDesc"></div>
-          <div style="font-size:12.5px;font-weight:700;color:var(--muted);background:var(--lavender);padding:6px 12px;border-radius:999px" id="preGuideTip"></div>
-          <button class="btn-cta-main" style="margin-top:4px" onclick="GuideSystem.confirmStart()">我知道了，开始挑战 →</button>
-        </div>
-
-        <!-- 恢复暂停 0.8 秒防误触缓冲层（第 8 节） -->
-        <div class="board-resume-guard" id="boardResumeGuard">
-          <span class="resume-guard-pill">准备继续…</span>
-        </div>
-
-        <!-- 暂停 85% 白色遮罩（第 5 & 8 节） -->
-        <div class="board-pause-mask" id="boardPauseMask">
-          <div style="font-size:18px;font-weight:900;color:var(--ink);margin-bottom:4px">已暂停 · 计时已冻结</div>
-          <button class="btn-cta-main" onclick="resumeFromGamePause()">继续</button>
-          <button class="btn-secondary-clay" onclick="confirmExitFromPause()">退出本局</button>
-        </div>
-      </div>
-
-      <!-- 状态条（得分 15pt 主信息 + 连击 13pt 次信息，连击为0隐藏右侧 + 琥珀→品红进度条） -->
-      <div class="ig-status-card">
-        <div class="ig-status-top">
-          <span class="ig-score-text" id="igScoreText">得分 0</span>
-          <span class="ig-combo-text" id="igComboText" style="display:none">连击 ×2</span>
-        </div>
-        <div class="ig-progress-track">
-          <div class="ig-progress-fill" id="igProgressFill"></div>
-        </div>
-      </div>
-
-      <!-- 暂停按钮（优化 07：白底 + 品红字 + 品红描边 2，高 52） -->
-      <button class="ig-pause-btn" id="btnPauseGame" onclick="triggerGamePause()">暂停一下</button>
-    </section>
-
-    <!-- ================================================================
-         页面 3：结算页（第 6 节：测评完成总报告 / 测评局间直接过渡 / 单局结算变体）
-         ================================================================ -->
-    <section id="screenSettle" class="screen">
-      <!-- 测评局间进度条（仅测评 1~4 维过渡时显示） -->
-      <div class="eval-seg-wrap" id="settleEvalSegWrap">
-        <div class="eval-seg-bars" id="settleEvalSegBars"></div>
-        <span class="eval-seg-label" id="settleEvalSegText">已完成 1/5 维</span>
-      </div>
-
-      <!-- 总分区（V7.9：反差人设称号 + 总分与8档徽章 + 逗比评语） -->
-      <div class="settle-score-hero">
-        <div class="settle-persona-row" id="settlePersonaRow" style="display:none">
-          <span class="settle-persona-title" id="settlePersonaTitle">七秒光速战神</span>
-          <span class="settle-tier-badge" id="settleTierBadge">人间清醒派</span>
-        </div>
-        <div>
-          <span class="settle-big-num" id="settleBigScore">78</span><span class="settle-score-unit">分</span>
-        </div>
-        <div class="settle-conclusion-line" id="settleConclusion">反应快得像小火箭，抑制力再练练</div>
-      </div>
-
-      <!-- 测评完成专属：五维雷达卡 + 偏科指数标签 -->
-      <div class="settle-radar-card" id="settleRadarCard">
-        <div id="settleRadarMount" style="width:100%;max-width:320px"></div>
-        <div class="settle-skew-pill" id="settleSkewPill" style="display:none">偏科指数 0%</div>
-      </div>
-
-      <!-- 测评完成专属：五维分数条 + 最弱项高亮推荐入口 -->
-      <div class="dim-bars-card" id="settleDimBarsCard">
-        <div class="dim-bars-header">满分 100</div>
-        <div id="settleDimBarsList" style="display:flex;flex-direction:column;gap:6px"></div>
-        <div class="weakest-rec-line" id="settleWeakestAction"></div>
-      </div>
-
-      <!-- 单局结算 / 局间过渡专属对比卡（P2：本维最佳 vs 本次） -->
-      <div class="single-compare-card" id="settleSingleCard" style="display:none">
-        <div class="single-best-line" id="settleSingleBestLine">本维最佳 91 · 本次 84</div>
-        <div class="sub-note" id="settleSingleSubInfo"></div>
-        <div id="settleMistakeWrap" style="display:none;text-align:left;background:var(--bg);border-radius:14px;padding:10px 12px">
-          <button style="width:100%;background:none;border:none;padding:0;font-size:12px;font-weight:800;color:var(--ink);text-align:left;cursor:pointer" id="reviewTitleText" onclick="toggleReviewList()">查看本局失误复盘 ▾</button>
-          <ol id="reviewList" style="display:none;margin:6px 0 0;padding-left:18px;font-size:12px;color:var(--ink);line-height:1.5"></ol>
-        </div>
-      </div>
-
-      <!-- 主按钮（高 58 黄底深紫字：测评完成为「再测一次」，单局为「再来一局」，局间为「下一维 →」） -->
-      <button class="btn-cta-main" id="settleMainBtn">再测一次</button>
-
-      <!-- 次级按钮（高 52 浅紫底：测评完成为「回首页看看」，单局为「换个游戏」） -->
-      <button class="btn-secondary-clay" id="settleSecBtn">回首页看看</button>
-
-      <!-- 第三文字链入口（单局「回首页」或测评「生成成绩分享海报」） -->
-      <div style="text-align:center">
-        <button class="text-link-action" id="settleThirdLink">生成五维报告海报</button>
-      </div>
-
-      <div class="disclaimer">适龄 8+ · 娱乐训练结果，不构成医学评估</div>
-    </section>
-
-    <!-- ================================================================
-         二级页面：游戏库列表页 & 游戏选档页
-         ================================================================ -->
-    <section id="screenLibrary" class="screen">
-      <div class="subpage-header">
-        <button class="btn-pill-clay" onclick="goHome()">‹ 返回首页</button>
-        <span class="subpage-title">自由选关</span>
-        <button class="btn-pill-clay" onclick="openCollectionModal('全部')" id="libColPill">画册 0/100</button>
-      </div>
-      <div id="pageLibMount" style="display:flex;flex-direction:column;gap:10px"></div>
-    </section>
-
-    <section id="screenFramework" class="screen">
-      <div class="subpage-header">
-        <button class="btn-pill-clay" onclick="openLibraryScreen('all')">‹ 游戏库</button>
-        <span class="subpage-title" id="fwHeaderTitle">气泡快戳</span>
-        <button class="btn-pill-clay" onclick="goHome()">首页</button>
-      </div>
-      <div class="fw-detail-card">
-        <div class="sub-note" id="fwDescLine" style="text-align:left"></div>
-        <div class="tag-tabs" id="fwTagTabs"></div>
-        <div style="background:var(--lavender);border-radius:16px;padding:10px 14px;font-size:14px;font-weight:800;color:var(--ink)" id="fwTagGoal"></div>
-        <div class="prep-stat-grid" id="fwTagMeta"></div>
-        <div style="font-size:13px;font-weight:900;color:var(--ink)">选择难度档位（点开始直接开局）：</div>
-        <div class="lvl-grid" id="fwLevelGrid"></div>
-        <div id="fwExtraActionBox" style="display:none"></div>
-        <button class="btn-cta-main" id="fwStartBtn" onclick="startFromFrameworkPage()">开始游戏 →</button>
-      </div>
-    </section>
+  <div class="phone-frame">
+    <canvas id="gameCanvas"></canvas>
   </div>
-
-  <!-- ==================================================================
-       弹窗层（严格遵守第 3 & 8 节：仅用于退出确认、设置、图鉴画册与分享卡）
-       ================================================================== -->
-  <!-- 1. 退出二次确认弹窗 -->
-  <div id="modalConfirm" class="modal-mask" style="z-index:180">
-    <div class="modal-card" style="max-width:332px">
-      <h3 style="margin:0;font-size:18px;font-weight:900;color:var(--ink)" id="confirmTitle">确认退出本局？</h3>
-      <div class="sub-note" id="confirmDesc" style="font-size:13.5px;color:var(--ink)"></div>
-      <button class="btn-cta-main" onclick="cancelConfirmModal()">继续游戏</button>
-      <button class="btn-secondary-clay" id="confirmOkBtn" onclick="confirmDangerAction()">确认退出</button>
-    </div>
-  </div>
-
-  <!-- 2. 设置弹窗（含 P2 减少动效开关 + 连击版本号 5 次开发者暗门） -->
-  <div id="modalSettings" class="modal-mask">
-    <div class="modal-card" style="text-align:left">
-      <h2 style="margin:0;font-size:18px;font-weight:900;text-align:center;color:var(--ink)">设置</h2>
-      <div class="setting-row">
-        <span class="setting-label">背景音乐 (BGM)</span>
-        <button class="btn-pill-clay" id="btnSetBgm" onclick="SoundEngine.toggleBgm();syncSettingsUi()">开启中</button>
-      </div>
-      <div class="setting-row">
-        <span class="setting-label">交互音效 (SFX)</span>
-        <button class="btn-pill-clay" id="btnSetSfx" onclick="SoundEngine.toggleSfx();syncSettingsUi()">开启中</button>
-      </div>
-      <div class="setting-row">
-        <span class="setting-label">轻震动反馈</span>
-        <button class="btn-pill-clay" id="btnSetVib" onclick="SoundEngine.toggleVib();syncSettingsUi()">开启中</button>
-      </div>
-      <div class="setting-row">
-        <span class="setting-label">减少动态效果</span>
-        <button class="btn-pill-clay" id="btnSetMotion" onclick="toggleReduceMotion()">跟随系统</button>
-      </div>
-      <!-- FIX-14：直接提供带二次确认的「重置测评进度」入口 -->
-      <button class="btn-secondary-clay" style="color:var(--accent)" onclick="requestResetEvalProgress()">重置测评 / 清空本地进度</button>
-
-      <!-- 开发者调试暗门：连点下方版本号 5 次解锁 -->
-      <div id="devMenuBox" style="display:none;flex-direction:column;gap:8px;padding:12px;background:var(--bg);border-radius:16px">
-        <div style="font-size:12px;font-weight:900;color:var(--primary)">开发者调试面板</div>
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <span style="font-size:13px;font-weight:800;color:var(--ink)">免爬坡全开 L1~L6</span>
-          <button class="btn-pill-clay" id="btnSetDevL6" onclick="toggleDevUnlockAll()">按通关解锁</button>
-        </div>
-        <div style="font-size:11.5px;color:var(--muted)">
-          <b>埋点：</b><span id="trackerSummary">--</span>
-        </div>
-        <button class="btn-secondary-clay" style="color:var(--accent)" onclick="confirmResetNewbieState()">清空本地数据（回到未测首页）</button>
-      </div>
-
-      <div class="disclaimer" id="versionTapTrigger" style="cursor:pointer" onclick="handleVersionSecretTap()">
-        版本 V8.0 · 适龄 8+ · 娱乐训练结果，不构成医学评估
-      </div>
-      <button class="btn-cta-main" onclick="closeModal('modalSettings')">完成</button>
-    </div>
-  </div>
-
-  <!-- 3. 100 卡图鉴画册弹窗（FIX-16：彻底移除顶部分类标签，直接展示全量 100 卡网格） -->
-  <div id="modalCollection" class="modal-mask">
-    <div class="modal-card" style="max-width:392px">
-      <h3 style="margin:0;font-size:17px;font-weight:900;color:var(--ink)" id="colCountTitle">图鉴画册（已收集 0 / 100）</h3>
-      <div class="sub-note">在「图鉴问答」中答对卡片即可点亮原画与冷知识</div>
-      <div id="colCardZoom" style="display:none;background:var(--bg);border-radius:16px;padding:10px"></div>
-      <div class="collection-grid" id="colGrid"></div>
-      <button class="btn-cta-main" onclick="closeModal('modalCollection');sessionCtx={type:'free',returnToFramework:false};launchTagGame('tujian_quiz:main',0)">去玩图鉴问答 →</button>
-      <button class="btn-secondary-clay" onclick="closeModal('modalCollection')">关闭画册</button>
-    </div>
-  </div>
-
-  <!-- 4. 3×高清分享报告卡预览 -->
-  <div id="modalShareCard" class="modal-mask">
-    <div class="modal-card">
-      <h3 style="margin:0;font-size:17px;font-weight:900;color:var(--ink)">五维脑力报告卡</h3>
-      <canvas id="shareCardCanvas" style="display:none"></canvas>
-      <img id="shareCardImg" alt="报告分享卡" style="width:272px;margin:0 auto;border-radius:20px;box-shadow:var(--clay-card)" />
-      <div class="disclaimer">带体验码与战绩对比金句 · 发给好友测同题 PK</div>
-      <button class="btn-cta-main" onclick="shareToWechatOrCopy()">发给微信好友（复制口令 + 保存海报）</button>
-      <button class="btn-secondary-clay" onclick="downloadShareCardPng()">仅保存 / 下载报告海报</button>
-      <button class="text-link-action" onclick="closeModal('modalShareCard')">关闭</button>
-    </div>
-  </div>
-
-  <div class="toast" id="uiToast"></div>
-
-  <script src="js/core.js?v=82"></script>
-  <script src="js/guide.js?v=82"></script>
-  <script src="js/games-part1.js?v=82"></script>
-  <script src="js/games-part2.js?v=82"></script>
-  <script src="js/ui.js?v=82"></script>
+  <script src="./bundle.js"></script>
 </body>
 </html>
