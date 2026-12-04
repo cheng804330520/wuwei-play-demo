@@ -17,6 +17,7 @@
       var mainCanvas = null;
       var screenInfo = null;
       var touchListeners = { start: [], move: [], end: [] };
+      var wheelListeners = [];
       var imageCache = {};
       function initCanvas() {
         if (mainCanvas) return mainCanvas;
@@ -71,10 +72,7 @@
           const getPos = (ev) => {
             const rect = mainCanvas.getBoundingClientRect();
             const p = ev.touches && ev.touches.length ? ev.touches[0] : ev.changedTouches && ev.changedTouches.length ? ev.changedTouches[0] : ev;
-            return {
-              x: (p.clientX - rect.left) * (width / rect.width),
-              y: (p.clientY - rect.top) * (height / rect.height)
-            };
+            return { x: (p.clientX - rect.left) * (width / rect.width), y: (p.clientY - rect.top) * (height / rect.height) };
           };
           let down = false;
           mainCanvas.addEventListener("mousedown", (e) => {
@@ -101,6 +99,10 @@
           mainCanvas.addEventListener("touchend", (e) => {
             e.preventDefault();
             touchListeners.end.forEach((fn) => fn(getPos(e)));
+          }, { passive: false });
+          mainCanvas.addEventListener("wheel", (e) => {
+            e.preventDefault();
+            wheelListeners.forEach((fn) => fn(e.deltaY));
           }, { passive: false });
         } else {
           const width = 390;
@@ -165,6 +167,9 @@
       }
       function onTouch(type, fn) {
         if (touchListeners[type]) touchListeners[type].push(fn);
+      }
+      function onWheel(fn) {
+        wheelListeners.push(fn);
       }
       function getStorage(key, fallback) {
         try {
@@ -257,6 +262,7 @@
         loadImage,
         getScreenInfo,
         onTouch,
+        onWheel,
         getStorage,
         setStorage,
         removeStorage,
@@ -2462,6 +2468,7 @@
       SoundEngine.unlockAndStartBgm = () => SoundEngine.unlock();
       SoundEngine.startBgm = () => SoundEngine.unlock();
       SoundEngine.stopBgm = () => SoundEngine.suspendForBg();
+      SoundEngine.flip = () => typeof SoundEngine.cardFlip === "function" ? SoundEngine.cardFlip() : SoundEngine.click();
       module.exports = SoundEngine;
     }
   });
@@ -2561,6 +2568,9 @@
           if (this.current && this.current.render) {
             this.current.render(ctx, screen);
           }
+        }
+        handleWheel(dy) {
+          if (this.current && this.current.handleWheel) this.current.handleWheel(dy);
         }
         handleTouch(type, pt) {
           adManager.markUserActivity();
@@ -2885,6 +2895,9 @@
           });
           ctx.restore();
         }
+        handleWheel(dy) {
+          this.scrollY = Math.max(0, Math.min(this.maxScroll || 0, this.scrollY + dy * 0.6));
+        }
         handleTouch(type, pt) {
           if (type === "start") {
             this.lastTouchY = pt.y;
@@ -3074,6 +3087,9 @@
           this.usesInternalTimer = false;
         }
         init() {
+        }
+        shouldPauseGlobalTimer() {
+          return false;
         }
         update(dt) {
         }
@@ -3672,10 +3688,12 @@
           if (id === this.ballCupIdx) {
             this.okCount += 1;
             this.addScore(35);
-            this.promptText = "\u2713 \u627E\u5BF9\u4E86\uFF01";
+            this.cfg.ms = Math.max(210, this.cfg.ms - 45);
+            this.promptText = "\u2713 \u627E\u5BF9\u4E86\uFF01\u4E0B\u8F6E\u52A0\u901F\u5347\u6863";
           } else {
-            this.recordError("\u2715 \u731C\u9519\u4E86\uFF0C\u7EA2\u9AB0\u5B50\u5728\u8FD9\u91CC");
-            this.promptText = "\u2715 \u731C\u9519\u4E86\uFF0C\u7EA2\u9AB0\u5B50\u5728\u8FD9\u91CC";
+            this.recordError("\xD7 \u731C\u9519\u4E86\uFF0C\u7EA2\u9AB0\u5B50\u5728\u8FD9\u91CC");
+            this.cfg.ms = Math.min(540, this.cfg.ms + 50);
+            this.promptText = "\xD7 \u731C\u9519\u4E86\uFF0C\u4E0B\u8F6E\u653E\u6162\u8282\u594F";
           }
           this.round += 1;
           this.metricLabel = `\u547D\u4E2D ${this.okCount}/${this.cfg.rounds}`;
@@ -4054,22 +4072,25 @@
         }
         _playPreview() {
           this.showing = true;
-          this.activeStep = -1;
+          this.activeStep = 0;
           if (this.tagId === "instant") {
             timerManager.setTimeout(() => {
               this.showing = false;
             }, 1400);
           } else {
+            soundEngine.click();
             this.seq.forEach((_, step) => {
-              timerManager.setTimeout(() => {
-                this.activeStep = step;
-                soundEngine.click();
-              }, step * 560 + 200);
+              if (step > 0) {
+                timerManager.setTimeout(() => {
+                  this.activeStep = step;
+                  soundEngine.click();
+                }, step * 520);
+              }
             });
             timerManager.setTimeout(() => {
               this.showing = false;
               this.activeStep = -1;
-            }, this.seq.length * 560 + 480);
+            }, this.seq.length * 520 + 260);
           }
         }
         applyAid() {
@@ -4086,7 +4107,9 @@
             if (this.picked.length >= this.seq.length) {
               this.swiping = false;
               soundEngine.roundClear();
-              this.setFeedback(this.tagId === "instant" ? "\u5168\u90E8\u5730\u9F20\u6293\u9F50\uFF01" : "\u6210\u529F\u6293\u83B7\u5C0F\u5077\uFF01", T.success, 700);
+              this.seqLen = Math.min(8, this.seqLen + 1);
+              if (this.seqLen >= 5 && this.gridN < 4) this.gridN = 4;
+              this.setFeedback(this.tagId === "instant" ? `\u{1F525} \u5168\u6293\u9F50\uFF01\u5347\u6863\u81F3 ${this.seqLen} \u53EA\u5730\u9F20` : `\u{1F525} \u6293\u83B7\u6210\u529F\uFF01\u5347\u6863\u81F3 ${this.seqLen} \u6B65\u8FFD\u7F09`, T.success, 900);
               timerManager.setTimeout(() => this._startSeq(), 450);
             }
           } else {
@@ -4141,8 +4164,8 @@
             this.cellRects.push({ x, y, w: cell, h: cell });
             centers.push({ cx: x + cell / 2, cy: y + cell / 2 });
             const seqPos = this.seq.indexOf(i);
-            const isTrail = this.showing && this.tagId !== "instant" && seqPos !== -1 && seqPos <= this.activeStep;
-            const isHead = this.showing && this.tagId !== "instant" && seqPos === this.activeStep;
+            const isTrail = this.showing && this.tagId !== "instant" && this.activeStep >= 0 && seqPos !== -1 && seqPos <= this.activeStep;
+            const isHead = this.showing && this.tagId !== "instant" && this.activeStep >= 0 && seqPos === this.activeStep;
             const isGopher = this.showing && this.tagId === "instant" && seqPos !== -1;
             const isDone = !this.showing && this.picked.includes(i);
             const isErr = this.errCell === i && Date.now() < this.errUntil;
@@ -4156,7 +4179,9 @@
             if (isHead) drawText(ctx, "\u{1F977}", x + cell / 2, y + cell / 2, { size: 24, align: "center" });
             else if (isTrail) drawText(ctx, String(seqPos + 1), x + cell / 2, y + cell / 2, { size: 15, bold: true, color: "#D97706", align: "center" });
             else if (isGopher) drawText(ctx, "\u{1F439}", x + cell / 2, y + cell / 2, { size: 24, align: "center" });
-            else if (isDone) {
+            else if (!this.showing && this.tagId !== "instant" && this.picked.length === 0 && i === this.seq[0]) {
+              drawText(ctx, "\u8D77\u70B9", x + cell / 2, y + cell / 2, { size: 13, bold: true, color: T.primary, align: "center" });
+            } else if (isDone) {
               const isLastPicked = this.picked[this.picked.length - 1] === i;
               drawText(ctx, this.tagId === "instant" ? "\u2713" : isLastPicked ? "\u{1F693}" : "\u2022", x + cell / 2, y + cell / 2, { size: 22, bold: true, color: "#2979FF", align: "center" });
             }
@@ -4182,6 +4207,9 @@
         }
       };
       var ReverseSpanGame = class extends BaseGame {
+        shouldPauseGlobalTimer() {
+          return !!this.showing;
+        }
         init() {
           this.customDuration = 45;
           this.len = Math.min(8, 3 + this.levelIdx);
@@ -4234,6 +4262,8 @@
                 this.metricLabel = `\u7834\u8BD1 ${this.correct} \u4F4D`;
                 if (this.pos >= this.expected.length) {
                   soundEngine.roundClear();
+                  this.len = Math.min(8, this.len + 1);
+                  this.setFeedback(`\u{1F525} \u7834\u8BD1\u6210\u529F\uFF01\u5347\u6863\u81F3 ${this.len} \u4F4D\u5BC6\u7801`, T.success, 900);
                   this._nextSeq();
                 }
               } else {
@@ -4248,6 +4278,9 @@
         init() {
           this.customDuration = 45;
           this.pairs = [3, 4, 6, 8, 10, 10][this.levelIdx];
+          this.peekTimer = 0;
+          this.mismatchTimer = 0;
+          this.mismatchPair = null;
           this._buildDeck();
         }
         _buildDeck() {
@@ -4259,28 +4292,80 @@
           }
           this.deck = arr.sort(() => Math.random() - 0.5);
           this.firstIdx = -1;
-          this.lock = false;
-          this.peekAll = true;
-          timerManager.setTimeout(() => {
-            this.peekAll = false;
-          }, 1600);
+          this.peekTimer = 1.6;
+          this.mismatchTimer = 0;
+          this.mismatchPair = null;
+        }
+        shouldPauseGlobalTimer() {
+          return this.peekTimer > 0;
         }
         applyAid() {
-          this.peekAll = true;
-          timerManager.setTimeout(() => {
-            this.peekAll = false;
-          }, 2e3);
+          this.peekTimer = 2;
           this.setFeedback("\u5168\u573A\u900F\u89C6 2 \u79D2\uFF01", T.success, 1e3);
+        }
+        update(dt) {
+          if (this.peekTimer > 0) {
+            this.peekTimer = Math.max(0, this.peekTimer - dt);
+          }
+          if (this.mismatchTimer > 0) {
+            this.mismatchTimer = Math.max(0, this.mismatchTimer - dt);
+            if (this.mismatchTimer <= 0 && this.mismatchPair) {
+              const [a, b] = this.mismatchPair;
+              if (this.deck[a]) this.deck[a].open = false;
+              if (this.deck[b]) this.deck[b].open = false;
+              this.mismatchPair = null;
+            }
+          }
+        }
+        _flipCard(i) {
+          if (this.peekTimer > 0 || this.mismatchTimer > 0) return;
+          const card = this.deck[i];
+          if (!card || card.open || card.matched) return;
+          soundEngine.flip();
+          card.open = true;
+          if (this.firstIdx === -1) {
+            this.firstIdx = i;
+          } else if (this.firstIdx !== i) {
+            const first = this.deck[this.firstIdx];
+            if (first.icon === card.icon) {
+              first.matched = card.matched = true;
+              this.firstIdx = -1;
+              this.addScore(20);
+              this.metricLabel = `\u914D\u5BF9 ${this.correct} \u5BF9`;
+              if (this.deck.every((c) => c.matched)) {
+                soundEngine.roundClear();
+                const nextPairs = this.pairs < 4 ? 4 : this.pairs < 6 ? 6 : Math.min(8, this.pairs + 2);
+                this.pairs = nextPairs;
+                this.setFeedback(`\u{1F525} \u5168\u90E8\u914D\u9F50\uFF01\u5347\u6863\u81F3 ${this.pairs} \u5BF9\u76F2\u76D2`, T.success, 1e3);
+                this._buildDeck();
+              }
+            } else {
+              this.mismatchPair = [this.firstIdx, i];
+              this.mismatchTimer = 0.55;
+              this.firstIdx = -1;
+              this.recordError("\u7FFB\u9519\u81EA\u52A8\u76D6\u56DE");
+            }
+          }
         }
         render(ctx, area) {
           this.hits.clear();
           drawClayCard(ctx, area.x, area.y, area.w, area.h, { radius: 24, fill: T.cardBg });
-          const cols = this.pairs <= 3 ? 3 : 4, rows = Math.ceil(this.deck.length / cols);
-          const w = area.w - 28, cw = w / cols, ch = Math.min(cw * 1.1, (area.h - 32) / rows);
-          const sx = area.x + 14, sy = area.y + 18;
+          const matchedPairs = this.deck.filter((c) => c.matched).length / 2;
+          const hudY = area.y + 12;
+          drawClayCard(ctx, area.x + 14, hudY, area.w - 28, 34, { radius: 17, fill: T.cardSoft, shadow: false });
+          const tip = this.peekTimer > 0 ? `\u{1F440} \u8BB0\u4F4F\u76F2\u76D2\u56FE\u6848\uFF08${Math.ceil(this.peekTimer)}s\uFF09` : `\u{1F381} \u70B9\u51FB\u4E24\u53EA\u76F2\u76D2\u914D\u5BF9\uFF08${matchedPairs}/${this.pairs}\uFF09`;
+          drawText(ctx, tip, area.x + area.w / 2, hudY + 17, { size: 13, bold: true, color: T.primary, align: "center" });
+          const cols = this.pairs <= 3 ? 3 : 4;
+          const rows = Math.ceil(this.deck.length / cols);
+          const w = area.w - 28;
+          const cw = w / cols;
+          const ch = Math.min(cw * 1.08, (area.h - 66) / rows);
+          const sx = area.x + 14;
+          const sy = hudY + 44;
           this.deck.forEach((card, i) => {
-            const x = sx + i % cols * cw, y = sy + Math.floor(i / cols) * ch;
-            const showFace = card.open || card.matched || this.peekAll;
+            const x = sx + i % cols * cw;
+            const y = sy + Math.floor(i / cols) * ch;
+            const showFace = card.open || card.matched || this.peekTimer > 0;
             drawClayCard(ctx, x + 4, y + 4, cw - 8, ch - 8, {
               radius: 14,
               fill: card.matched ? T.successBg : showFace ? T.tileBg : T.primary,
@@ -4288,34 +4373,8 @@
               shadow: false
             });
             drawText(ctx, showFace ? card.icon : "\u{1F381}", x + cw / 2, y + ch / 2, { size: 24, align: "center" });
-            if (!showFace && !this.lock) {
-              this.hits.add(x, y, cw, ch, () => {
-                soundEngine.flip();
-                card.open = true;
-                if (this.firstIdx === -1) this.firstIdx = i;
-                else {
-                  const first = this.deck[this.firstIdx];
-                  if (first.icon === card.icon) {
-                    first.matched = card.matched = true;
-                    this.firstIdx = -1;
-                    this.addScore(20);
-                    this.metricLabel = `\u914D\u5BF9 ${this.correct} \u5BF9`;
-                    if (this.deck.every((c) => c.matched)) {
-                      soundEngine.roundClear();
-                      this._buildDeck();
-                    }
-                  } else {
-                    this.lock = true;
-                    const pIdx = this.firstIdx;
-                    this.firstIdx = -1;
-                    this.recordError("\u7FFB\u9519\u81EA\u52A8\u76D6\u56DE");
-                    timerManager.setTimeout(() => {
-                      this.deck[pIdx].open = card.open = false;
-                      this.lock = false;
-                    }, 550);
-                  }
-                }
-              });
+            if (!showFace && this.mismatchTimer <= 0) {
+              this.hits.add(x, y, cw, ch, () => this._flipCard(i));
             }
           });
         }
@@ -4488,6 +4547,13 @@
                   this.addScore(10);
                   this.metricLabel = `\u6233\u4E2D ${this.hitsCount} \u9897`;
                   if (this.hitsCount % 3 === 0) this._recycleOldestDistractor();
+                  if (this.hitsCount % 8 === 0) {
+                    if (this.cfg.count < 7) this.cfg.count += 1;
+                    if (!this.cfg.colors.includes("yellow")) this.cfg.colors.push("yellow");
+                    else if (!this.cfg.colors.includes("green")) this.cfg.colors.push("green");
+                    this._spawnOne(null);
+                    this.setFeedback(`\u{1F525} \u8FDE\u6233\u5347\u6863\uFF01\u76D8\u9762\u6269\u5BB9\u81F3 ${this.cfg.count} \u9897`, T.success, 1e3);
+                  }
                 } else {
                   b.shakeUntil = Date.now() + 240;
                   this.recordError("\u6233\u9519\u4E0D\u6263\u5206\uFF0C\u8FDE\u51FB\u91CD\u6570");
@@ -5173,7 +5239,16 @@
                   if (this.guideSteps > 0) this.guideSteps--;
                   this.addScore(10);
                   this.metricLabel = `\u8FDE\u70B9 ${this.correct} \u683C`;
-                  if (this.idx >= this.order.length) this._buildBoard();
+                  if (this.idx >= this.order.length) {
+                    this.addScore(30);
+                    if (this.gridN < 5) {
+                      this.gridN += 1;
+                      this.setFeedback(`\u{1F525} \u8FC7\u76D8\u5347\u6863\uFF01\u8FDB\u5165 ${this.gridN}\xD7${this.gridN}`, T.success, 1100);
+                    } else {
+                      this.setFeedback("\u{1F525} \u6EE1\u5206\u6E05\u76D8\uFF01\u7EE7\u7EED\u6311\u6218 5\xD75", T.success, 900);
+                    }
+                    this._buildBoard();
+                  }
                 } else {
                   this.recordError(`\u73B0\u5728\u8BE5\u70B9 ${nextLbl}`);
                 }
@@ -5407,7 +5482,7 @@
         }
         update(dt) {
           if (this.paused || this.showHelp || this.confirmExit || !this.gameInst) return;
-          if (!this.gameInst.usesInternalTimer) {
+          if (!this.gameInst.usesInternalTimer && !(this.gameInst.shouldPauseGlobalTimer && this.gameInst.shouldPauseGlobalTimer())) {
             this.timeLeft = Math.max(0, this.timeLeft - dt);
             const secCeil = Math.ceil(this.timeLeft);
             if (secCeil <= 5 && secCeil >= 1 && secCeil !== this.lastCdSec) {
@@ -5924,13 +5999,14 @@ ${this.tag.demoDesc || this.tag.ruleSubText}`, screen.width / 2, my + 82, mw - 4
   var require_AtlasScene = __commonJS({
     "wuwei-minigame-v82/src/scenes/AtlasScene.js"(exports, module) {
       "use strict";
-      var { drawClayCard, drawButton, drawText, HitAreaManager } = require_clayUI();
+      var { drawClayCard, drawButton, drawText, drawWrappedText, HitAreaManager } = require_clayUI();
       var T = require_theme();
       var wxAdapter = require_wxAdapter();
       var storage = require_storage();
       var dataLoader = require_dataLoader();
       var tracker = require_tracker();
       var adManager = require_adManager();
+      var soundEngine = require_soundEngine();
       var toast = require_toast();
       var AtlasScene = class {
         constructor(sm) {
@@ -5939,9 +6015,21 @@ ${this.tag.demoDesc || this.tag.ruleSubText}`, screen.width / 2, my + 82, mw - 4
           this.scrollY = 0;
           this.lastY = 0;
           this.dragging = false;
+          this.selectedCard = null;
         }
         onEnter() {
           this.scrollY = 0;
+          this.selectedCard = null;
+        }
+        handleWheel(dy) {
+          if (this.selectedCard) return;
+          this.scrollY = Math.max(0, Math.min(this.maxScroll || 0, this.scrollY + dy * 0.6));
+        }
+        _unlockSpecificCard(card, source) {
+          storage.unlockAtlasCard(card.id);
+          tracker.report("atlas_unlock", { atlas_id: String(card.id), category: card.category || "\u56FE\u9274", unlock_source: source });
+          soundEngine.roundClear();
+          toast.show(`\u2705 \u5DF2\u70B9\u4EAE\u56FE\u9274\uFF1A#${card.id} ${card.title}\uFF01`);
         }
         _drawRandomCard(source) {
           const cards = dataLoader.atlasBank && dataLoader.atlasBank.cards || [];
@@ -5951,19 +6039,20 @@ ${this.tag.demoDesc || this.tag.ruleSubText}`, screen.width / 2, my + 82, mw - 4
             return;
           }
           const pick = locked[Math.floor(Math.random() * locked.length)];
-          storage.unlockAtlasCard(pick.id);
-          tracker.report("atlas_unlock", { atlas_id: String(pick.id), category: pick.category || "\u56FE\u9274", unlock_source: source });
-          toast.show(`\u89E3\u9501\u65B0\u56FE\u9274\uFF1A${pick.title}\uFF01`);
+          this._unlockSpecificCard(pick, source);
         }
         render(ctx, screen) {
           this.hits.clear();
           const pad = 16, w = screen.width - pad * 2, y = screen.navTop;
           drawButton(ctx, pad, y, 74, 34, "\u2039 \u9996\u9875", { bg: T.cardBg, stroke: T.border, fontSize: 13 });
-          this.hits.add(pad, y, 74, 34, () => this.sm.switchTo("home"));
+          this.hits.add(pad, y, 74, 34, () => {
+            soundEngine.click();
+            this.sm.switchTo("home");
+          });
           drawText(ctx, `\u56FE\u9274\u753B\u518C (${storage.state.atlasUnlockedIds.length}/100)`, screen.width / 2, y + 17, { size: 17, bold: true, color: T.textMain, align: "center" });
           const cards = dataLoader.atlasBank && dataLoader.atlasBank.cards || [];
           const listTop = y + 46, bottomH = 70, listH = screen.height - listTop - screen.safeBottom - bottomH;
-          const cols = 3, cw = (w - 16) / cols, ch = 96;
+          const cols = 3, cw = (w - 16) / cols, ch = 98;
           this.maxScroll = Math.max(0, Math.ceil(cards.length / cols) * (ch + 10) - listH + 16);
           ctx.save();
           ctx.beginPath();
@@ -5974,16 +6063,21 @@ ${this.tag.demoDesc || this.tag.ruleSubText}`, screen.width / 2, my + 82, mw - 4
             const gy = listTop + Math.floor(i / cols) * (ch + 10) - this.scrollY;
             if (gy + ch < listTop || gy > listTop + listH) return;
             const unlocked = storage.state.atlasUnlockedIds.includes(String(c.id));
-            drawClayCard(ctx, gx, gy, cw, ch, { radius: 14, fill: unlocked ? T.cardBg : T.stageBg, stroke: unlocked ? T.primary : null, shadow: unlocked });
+            drawClayCard(ctx, gx, gy, cw, ch, { radius: 14, fill: unlocked ? T.cardBg : T.stageBg, stroke: unlocked ? T.primary : T.border, shadow: unlocked });
             if (unlocked) {
               const img = wxAdapter.loadImage(c.image);
               if (img && img._loaded) ctx.drawImage(img, gx + 6, gy + 6, cw - 12, ch - 30);
               else drawText(ctx, `#${c.id}`, gx + cw / 2, gy + 34, { size: 13, bold: true, color: T.primary, align: "center" });
               drawText(ctx, c.title, gx + cw / 2, gy + ch - 13, { size: 11, bold: true, color: T.textMain, align: "center", maxWidth: cw - 10 });
             } else {
-              drawText(ctx, "\u{1F512}", gx + cw / 2, gy + 36, { size: 18, color: T.textMute, align: "center" });
-              drawText(ctx, `#${c.id} \u672A\u89E3\u9501`, gx + cw / 2, gy + 66, { size: 11, color: T.textMute, align: "center" });
+              drawText(ctx, "\u{1F512}", gx + cw / 2, gy + 30, { size: 18, color: T.textMute, align: "center" });
+              drawText(ctx, `#${c.id} ${c.title}`, gx + cw / 2, gy + 56, { size: 11, bold: true, color: T.textSub, align: "center", maxWidth: cw - 10 });
+              drawText(ctx, "\u70B9\u51FB\u89E3\u9501", gx + cw / 2, gy + 76, { size: 10, color: T.primary, align: "center" });
             }
+            this.hits.add(gx, gy, cw, ch, () => {
+              soundEngine.click();
+              this.selectedCard = c;
+            });
           });
           ctx.restore();
           const by = screen.height - screen.safeBottom - 56, bw = (w - 10) / 2;
@@ -6003,8 +6097,68 @@ ${this.tag.demoDesc || this.tag.ruleSubText}`, screen.width / 2, my + 82, mw - 4
               if (res.rewarded) this._drawRandomCard("rv_boost");
             });
           });
+          if (this.selectedCard) this._renderCardModal(ctx, screen);
+        }
+        _renderCardModal(ctx, screen) {
+          this.hits.clear();
+          const c = this.selectedCard;
+          const unlocked = storage.state.atlasUnlockedIds.includes(String(c.id));
+          ctx.save();
+          ctx.fillStyle = T.modalBackdrop;
+          ctx.fillRect(0, 0, screen.width, screen.height);
+          ctx.restore();
+          const mw = screen.width - 44, mh = unlocked ? 400 : 340, mx = 22, my = (screen.height - mh) / 2;
+          drawClayCard(ctx, mx, my, mw, mh, { radius: 26, fill: T.cardBg });
+          drawText(ctx, `#${c.id} ${c.title}\uFF08${c.category || "\u56FE\u9274"}\uFF09`, screen.width / 2, my + 32, { size: 17, bold: true, color: T.textMain, align: "center", maxWidth: mw - 64 });
+          drawText(ctx, "\u2715", mx + mw - 24, my + 32, { size: 17, bold: true, color: T.textSub, align: "center" });
+          this.hits.add(mx + mw - 44, my + 12, 40, 40, () => {
+            soundEngine.click();
+            this.selectedCard = null;
+          });
+          if (unlocked) {
+            const iw = mw - 36, ih = 190;
+            drawClayCard(ctx, mx + 18, my + 56, iw, ih, { radius: 16, fill: T.stageBg, shadow: false });
+            const img = wxAdapter.loadImage(c.image);
+            if (img && img._loaded) ctx.drawImage(img, mx + 22, my + 60, iw - 8, ih - 8);
+            drawWrappedText(ctx, `\u{1F4A1} \u79D1\u666E\u7EBF\u7D22\uFF1A${c.knowledge || "\u5DF2\u6536\u96C6\u7684\u7CBE\u7F8E\u56FE\u9274\uFF01"}`, mx + 20, my + 268, mw - 40, 20, { size: 13, color: T.textMain, maxLines: 3 });
+            drawButton(ctx, mx + 24, my + mh - 58, mw - 48, 44, "\u5173\u95ED", { bg: T.yellow, fontSize: 15 });
+            this.hits.add(mx + 24, my + mh - 58, mw - 48, 44, () => {
+              soundEngine.click();
+              this.selectedCard = null;
+            });
+          } else {
+            drawClayCard(ctx, mx + 24, my + 60, mw - 48, 86, { radius: 18, fill: T.cardSoft, shadow: false });
+            drawText(ctx, "\u{1F512} \u8BE5\u56FE\u9274\u5C1A\u672A\u70B9\u4EAE", screen.width / 2, my + 90, { size: 16, bold: true, color: T.primary, align: "center" });
+            drawText(ctx, "\u770B 1 \u6B21\u5E7F\u544A\u5373\u53EF\u76F4\u63A5\u89E3\u9501\uFF0C\u6216\u5728\u300A\u56FE\u9274\u95EE\u7B54\u300B\u4E2D\u7B54\u5BF9\u70B9\u4EAE", screen.width / 2, my + 120, { size: 12, color: T.textSub, align: "center", maxWidth: mw - 64 });
+            drawButton(ctx, mx + 24, my + 162, mw - 48, 48, "\u{1F3AC} \u770B\u5E7F\u544A\u7ACB\u5373\u89E3\u9501\u672C\u5F20\u56FE\u9274", { bg: T.yellow, fontSize: 15 });
+            drawButton(ctx, mx + 24, my + 220, mw - 48, 44, `\u2728 \u82B1 60 \u7075\u611F\u5E01\u89E3\u9501\uFF08\u4F59 ${storage.state.coins}\uFF09`, { bg: T.cardSoft, color: T.primary, fontSize: 14 });
+            drawButton(ctx, mx + 24, my + 274, mw - 48, 42, "\u53BB\u73A9\u300A\u56FE\u9274\u95EE\u7B54\u300B\u514D\u8D39\u70B9\u4EAE \u2192", { bg: T.cardBg, stroke: T.border, color: T.textMain, fontSize: 13 });
+            this.hits.add(mx + 24, my + 162, mw - 48, 48, () => {
+              adManager.showRewardedVideo({ placementId: "rv_atlas_direct_unlock", unitGroup: "ad_rv_meta", rewardType: "atlas_direct" }).then((res) => {
+                if (res.rewarded) this._unlockSpecificCard(c, "rv_direct");
+              });
+            });
+            this.hits.add(mx + 24, my + 220, mw - 48, 44, () => {
+              if (storage.state.coins < 60) {
+                toast.show("\u7075\u611F\u5E01\u4E0D\u8DB3 60\uFF0C\u770B\u5E7F\u544A\u53EF\u76F4\u63A5\u514D\u8D39\u89E3\u9501\u54E6\uFF01");
+                return;
+              }
+              const bal = storage.addCoins(-60);
+              tracker.report("currency_change", { delta: -60, balance_after: bal, reason: "atlas_direct_coin" });
+              this._unlockSpecificCard(c, "coin_direct");
+            });
+            this.hits.add(mx + 24, my + 274, mw - 48, 42, () => {
+              soundEngine.click();
+              this.selectedCard = null;
+              this.sm.switchTo("prep", { fwId: "tujian_quiz", tagId: "main" });
+            });
+          }
         }
         handleTouch(type, pt) {
+          if (this.selectedCard) {
+            if (type === "end") this.hits.dispatch(pt);
+            return;
+          }
           if (type === "start") {
             this.lastY = pt.y;
             this.dragging = false;
@@ -6051,6 +6205,7 @@ ${this.tag.demoDesc || this.tag.ruleSubText}`, screen.width / 2, my + 82, mw - 4
         sceneManager.register("settle", new SettleScene(sceneManager));
         sceneManager.register("report", new ReportScene(sceneManager));
         sceneManager.register("atlas", new AtlasScene(sceneManager));
+        if (wxAdapter.onWheel) wxAdapter.onWheel((dy) => sceneManager.handleWheel && sceneManager.handleWheel(dy));
         ["start", "move", "end"].forEach((type) => {
           wxAdapter.onTouch(type, (pt) => {
             if (type === "start") soundEngine.unlockAndStartBgm();
