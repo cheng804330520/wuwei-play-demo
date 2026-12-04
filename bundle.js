@@ -58,17 +58,23 @@
           }
         } else if (typeof document !== "undefined") {
           mainCanvas = document.getElementById("gameCanvas") || document.createElement("canvas");
-          const width = 390, height = 844, dpr = Math.min(2, window.devicePixelRatio || 2);
+          const isMobile = window.innerWidth <= 500;
+          const width = isMobile ? window.innerWidth : Math.min(390, Math.round(Math.min(844, window.innerHeight - 24) * 0.48));
+          const height = isMobile ? window.innerHeight : Math.min(844, window.innerHeight - 24);
+          const dpr = Math.min(2, window.devicePixelRatio || 2);
           mainCanvas.width = Math.round(width * dpr);
           mainCanvas.height = Math.round(height * dpr);
           mainCanvas.style.width = width + "px";
           mainCanvas.style.height = height + "px";
-          const menuBtn = { top: 12, bottom: 44, left: 290, right: 378, width: 88, height: 32 };
-          screenInfo = { width, height, dpr, safeTop: 12, safeBottom: 16, menuBtn, navTop: menuBtn.bottom + 8 };
+          const menuBtn = { top: 12, bottom: 44, left: width - 98, right: width - 12, width: 86, height: 32 };
+          screenInfo = { width, height, dpr, safeTop: 12, safeBottom: 14, menuBtn, navTop: menuBtn.bottom + 8 };
           const getPos = (ev) => {
             const rect = mainCanvas.getBoundingClientRect();
             const p = ev.touches && ev.touches.length ? ev.touches[0] : ev.changedTouches && ev.changedTouches.length ? ev.changedTouches[0] : ev;
-            return { x: (p.clientX - rect.left) * (width / rect.width), y: (p.clientY - rect.top) * (height / rect.height) };
+            return {
+              x: (p.clientX - rect.left) * (width / rect.width),
+              y: (p.clientY - rect.top) * (height / rect.height)
+            };
           };
           let down = false;
           mainCanvas.addEventListener("mousedown", (e) => {
